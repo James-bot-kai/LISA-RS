@@ -3,6 +3,7 @@ import torch
 import transformers
 from peft import LoraConfig, get_peft_model
 import numpy as np
+from PIL import Image  # 🎯 【新增】用于保存 Debug 用的单通道图像
 
 # 导入你的 Dataset 和 模型 (确保路径和 train_ds_json.py 里一致)
 from Npy4CJsonDataset import JsonPotsdamReasoningDataset
@@ -26,9 +27,8 @@ def main():
     val_base_dir = "/root/autodl-tmp/data/SegImage_Output/"
 
     # 🎯 目标类别
-    target_class = "building"
-
-    # 🎯 【新增】你想生成多少张该类别的热力图？
+    target_class = "tree"
+    # 🎯 想生成多少张该类别的热力图？
     max_images_to_generate = 5
 
     vis_save_dir = "/root/autodl-tmp/vis_heatmaps"
@@ -92,30 +92,54 @@ def main():
     for i in range(len(dataset)):
         item = dataset[i]
         sampled_classes = item[8]
+        conversations_raw = item[3][0]  # 原始对话文本
 
-        if target_class in str(sampled_classes):
+        # 【核心修复】：不仅图片里要有该类，而且当前的 Prompt 必须是在问这个类！
+        if target_class in str(sampled_classes) and target_class.lower() in conversations_raw.lower():
             image_path = item[0]
-            print(f"\n✅ [{processed_count + 1}/{max_images_to_generate}] 成功锁定测试图片: {image_path}")
 
-            # 🎯 【修改】为每张图片生成独一无二的保存前缀，防止覆盖
             # 取图片文件名（去掉后缀）作为区分
             img_basename = os.path.basename(image_path).split('.')[0]
             save_prefix = os.path.join(vis_save_dir, f"demo_{target_class}_{img_basename}_idx{i}")
 
+            print(f"\n✅ [{processed_count + 1}/{max_images_to_generate}] 成功锁定测试图片: {img_basename}")
+
+            # 🛠️ 【核心排查】：把输入进模型的 4个通道拆开，存成图片供你肉眼检查对齐情况
+            img_tensor = item[1].float().cpu()  # 形状预期为 [4, H, W]
+
+            def norm_tensor_to_img(t):
+                t = (t - t.min()) / (t.max() - t.min() + 1e-8)
+                return (t.numpy() * 255).astype(np.uint8)
+
+            try:
+                # 保存前 3 个通道 (RGB)
+                rgb_np = norm_tensor_to_img(img_tensor[:3])
+                rgb_np = np.transpose(rgb_np, (1, 2, 0))  # 转为 H, W, C
+                Image.fromarray(rgb_np).save(f"{save_prefix}_DEBUG_input_RGB.png")
+
+                # 保存第 4 个通道 (NIR)
+                nir_np = norm_tensor_to_img(img_tensor[3:4])[0]  # 取出 H, W
+                Image.fromarray(nir_np, mode='L').save(f"{save_prefix}_DEBUG_input_NIR.png")
+                print("   👉 调试图像已保存，请对比 _RGB.png 和 _NIR.png 检查输入是否完全重合。")
+            except Exception as e:
+                print(f"   ⚠️ 调试图像保存失败，可能是张量形状不匹配: {e}")
+
             # 准备推理数据
             images = item[1].unsqueeze(0).bfloat16().cuda()
             images_clip = item[2].unsqueeze(0).bfloat16().cuda()
-            conversations = item[3][0]
             resize_list = [item[6]]
             original_size_list = [item[5].shape]
 
             replace_token = DEFAULT_IM_START_TOKEN + DEFAULT_IMAGE_TOKEN + DEFAULT_IM_END_TOKEN
-            conversations = conversations.replace(DEFAULT_IMAGE_TOKEN, replace_token)
+            conversations = conversations_raw.replace(DEFAULT_IMAGE_TOKEN, replace_token)
             conversation_lib.default_conversation = conversation_lib.conv_templates["llava_v1"]
             conv = conversation_lib.default_conversation.copy()
 
             parts = conversations.split(conv.roles[1] + ": ")
             prompt = parts[0] + conv.roles[1] + ": "
+
+            # 📢 【核心排查】：强制打印最终喂给模型的 Prompt，确认它在抓取正确的特征
+            print(f"   💬 模型的真实 Prompt: \n   {prompt}")
 
             input_ids = tokenizer_image_token(prompt, tokenizer, return_tensors="pt").unsqueeze(0).cuda()
 
@@ -142,7 +166,7 @@ def main():
                 break
 
     if processed_count == 0:
-        print(f"❌ 没有在验证集中找到任何包含 '{target_class}' 的图片！")
+        print(f"❌ 没有在验证集中找到任何当前 Prompt 正在询问 '{target_class}' 的图片！")
     else:
         print(f"\n🎉 完美收工！共计生成了 {processed_count} 组 {target_class} 的热力图。")
 
