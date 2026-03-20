@@ -32,7 +32,27 @@ def plot_feature_map(feature_tensor, original_rgb, save_path, title="Feature Map
     heatmap = heatmap / (np.max(heatmap) + 1e-8)
     heatmap = np.uint8(255 * heatmap)
     heatmap_resized = cv2.resize(heatmap, (original_rgb.shape[1], original_rgb.shape[0]))
-    heatmap_color = cv2.applyColorMap(heatmap_resized, cv2.COLORMAP_JET)
+    # 1. 确保它是 NumPy 数组，并且压平多通道 (把 256 个通道求平均，变成单通道)
+    if len(heatmap_resized.shape) == 3:
+        # 判断通道数 C 在前 (C, H, W) 还是在后 (H, W, C)
+        if heatmap_resized.shape[0] < heatmap_resized.shape[1] and heatmap_resized.shape[0] < heatmap_resized.shape[2]:
+            heatmap_2d = np.mean(heatmap_resized, axis=0)  # 对第一维(通道)求平均
+        else:
+            heatmap_2d = np.mean(heatmap_resized, axis=-1)  # 对最后一维(通道)求平均
+    else:
+        heatmap_2d = heatmap_resized
+
+    # 强行脱掉多余的外壳，确保变成纯粹的二维 (H, W)
+    heatmap_2d = np.squeeze(heatmap_2d)
+
+    # 2. 归一化到 0.0 ~ 1.0 之间 (加 1e-8 防止除以 0)
+    heatmap_norm = (heatmap_2d - np.min(heatmap_2d)) / (np.max(heatmap_2d) - np.min(heatmap_2d) + 1e-8)
+
+    # 3. 映射到 0~255，并转换成 cv2 认识的 uint8 (现在的格式绝对是 CV_8UC1 单通道了！)
+    heatmap_uint8 = np.uint8(255 * heatmap_norm)
+
+    # 4. 终于可以安全上色了！
+    heatmap_color = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
 
     superimposed_img = heatmap_color * 0.4 + original_rgb * 0.6
     superimposed_img = np.clip(superimposed_img, 0, 255).astype(np.uint8)
@@ -41,6 +61,16 @@ def plot_feature_map(feature_tensor, original_rgb, save_path, title="Feature Map
     axes[0].imshow(original_rgb)
     axes[0].set_title("Input RGB")
     axes[0].axis('off')
+    # 1. 确保把它从 GPU 转回 CPU 并且变成 numpy 数组
+    if hasattr(heatmap, 'detach'):
+        heatmap = heatmap.detach().cpu().float().numpy()
+
+    # 2. 如果是 (256, 64, 64) 这样的三维多通道数据，把它拍扁求平均
+    if len(heatmap.shape) == 3:
+        # 沿着第 0 维度（也就是那个 256 通道）求平均值
+        heatmap = np.mean(heatmap, axis=0)
+
+    # 3. 这时候 heatmap 变成了干净的 (64, 64)，可以安全画图了！
     axes[1].imshow(heatmap, cmap='jet')
     axes[1].set_title(title)
     axes[1].axis('off')
@@ -652,7 +682,7 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
 
         if vis_save_path is not None and len(side_features) > 0:
             img_tensor = images[0].detach().cpu()
-            original_rgb = img_tensor[:3].permute(1, 2, 0).numpy()
+            original_rgb = img_tensor[:3].permute(1, 2, 0).cpu().float().numpy()
             original_rgb = (original_rgb - original_rgb.min()) / (original_rgb.max() - original_rgb.min() + 1e-8)
             original_rgb = (original_rgb * 255).astype(np.uint8)
 
