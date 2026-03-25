@@ -185,38 +185,82 @@ class SpectralSideNetwork(nn.Module):
         return x
 
 
+# class GatedFusionModule(nn.Module):
+#     """
+#     基于 Zero-Convolution 思想的纯净零初始化融合模块。
+#     初始时不影响 SAM 主干，随着训练逐渐注入光谱特征。
+#     """
+#
+#     def __init__(self, embed_dim):
+#         super().__init__()
+#         self.norm = nn.LayerNorm(embed_dim)
+#         self.proj = nn.Linear(embed_dim, embed_dim)
+#
+#         # 👑 最核心的零初始化：强行置零权重和偏置
+#         nn.init.zeros_(self.proj.weight)
+#         nn.init.zeros_(self.proj.bias)
+#
+#     def forward(self, side_feat, main_feat):
+#         target_dtype = main_feat.dtype
+#         target_device = main_feat.device
+#
+#         # 对齐数据类型和设备
+#         if side_feat.dtype != target_dtype or side_feat.device != target_device:
+#             side_feat = side_feat.to(dtype=target_dtype, device=target_device)
+#
+#         if self.proj.weight.dtype != target_dtype:
+#             self.to(dtype=target_dtype, device=target_device)
+#
+#         # 获取旁路投影特征
+#         side_out = self.proj(self.norm(side_feat))
+#
+#         # 纯净相加，完美融合
+#         return main_feat + side_out
+
 class GatedFusionModule(nn.Module):
     """
-    基于 Zero-Convolution 思想的纯净零初始化融合模块。
-    初始时不影响 SAM 主干，随着训练逐渐注入光谱特征。
+    基于 Zero-Convolution 思想的门控融合模块。
+
+    设计要点：
+    1. Zero-Init：训练初期 gate ≈ 0，光谱特征完全不扰动 SAM 主干，
+       随训练推进门逐渐打开，实现"渐进式"光谱注入。
+    2. 真正的门控：用 sigmoid gate 代替直接残差相加，
+       让模型自适应地决定每个位置注入多少光谱信息。
+    3. 数据类型自动对齐：兼容 fp16/bf16 混合精度训练。
     """
 
     def __init__(self, embed_dim):
         super().__init__()
         self.norm = nn.LayerNorm(embed_dim)
         self.proj = nn.Linear(embed_dim, embed_dim)
+        self.gate = nn.Linear(embed_dim * 2, embed_dim)
 
-        # 👑 最核心的零初始化：强行置零权重和偏置
+        # proj 零初始化：训练开始时旁路输出为零向量
         nn.init.zeros_(self.proj.weight)
         nn.init.zeros_(self.proj.bias)
 
+        # gate 零初始化权重 + 强负偏置
+        # sigmoid(-3) ≈ 0.047，确保训练初期门几乎完全关闭
+        nn.init.zeros_(self.gate.weight)
+        nn.init.constant_(self.gate.bias, -3.0)
+
     def forward(self, side_feat, main_feat):
-        target_dtype = main_feat.dtype
-        target_device = main_feat.device
+        # 对齐数据类型和设备（兼容混合精度）
+        if side_feat.dtype != main_feat.dtype or side_feat.device != main_feat.device:
+            side_feat = side_feat.to(dtype=main_feat.dtype, device=main_feat.device)
+        if next(self.parameters()).dtype != main_feat.dtype:
+            self = self.to(dtype=main_feat.dtype, device=main_feat.device)
 
-        # 对齐数据类型和设备
-        if side_feat.dtype != target_dtype or side_feat.device != target_device:
-            side_feat = side_feat.to(dtype=target_dtype, device=target_device)
+        # 旁路特征投影
+        side_out = self.proj(self.norm(side_feat))          # [B, H, W, C]
 
-        if self.proj.weight.dtype != target_dtype:
-            self.to(dtype=target_dtype, device=target_device)
+        # 门控权重：由主干特征和旁路特征共同决定
+        gate = torch.sigmoid(
+            self.gate(torch.cat([main_feat, side_out], dim=-1))
+        )                                                    # [B, H, W, C]，值域 (0, 1)
 
-        # 获取旁路投影特征
-        side_out = self.proj(self.norm(side_feat))
-
-        # 纯净相加，完美融合
-        return main_feat + side_out
-
+        # 门控残差融合
+        return main_feat + gate * side_out
 
 class SideTunedImageEncoder(nn.Module):
     def __init__(self, original_encoder, side_in_chans=1, fusion_freq=4):
