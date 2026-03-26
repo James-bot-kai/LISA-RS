@@ -3,7 +3,8 @@ import torch
 import transformers
 from peft import LoraConfig, get_peft_model
 import numpy as np
-from PIL import Image  # 🎯 【新增】用于保存 Debug 用的单通道图像
+from PIL import Image
+import matplotlib.pyplot as plt  # 🎯 【新增】用于生成高质量透明叠加图
 
 # 导入你的 Dataset 和 模型 (确保路径和 train_ds_json.py 里一致)
 from Npy4CJsonDataset import JsonPotsdamReasoningDataset
@@ -27,7 +28,7 @@ def main():
     val_base_dir = "/root/autodl-tmp/data/SegImage_Output/"
 
     # 🎯 目标类别
-    target_class = "tree"
+    target_class = "car"
     # 🎯 想生成多少张该类别的热力图？
     max_images_to_generate = 5
 
@@ -104,25 +105,25 @@ def main():
 
             print(f"\n✅ [{processed_count + 1}/{max_images_to_generate}] 成功锁定测试图片: {img_basename}")
 
-            # 🛠️ 【核心排查】：把输入进模型的 4个通道拆开，存成图片供你肉眼检查对齐情况
+            # 🛠️ 【准备底图】：提取 RGB 和 NIR 并归一化供后续高质量叠加使用
             img_tensor = item[1].float().cpu()  # 形状预期为 [4, H, W]
 
             def norm_tensor_to_img(t):
                 t = (t - t.min()) / (t.max() - t.min() + 1e-8)
-                return (t.numpy() * 255).astype(np.uint8)
+                return t.numpy()
 
             try:
-                # 保存前 3 个通道 (RGB)
-                rgb_np = norm_tensor_to_img(img_tensor[:3])
-                rgb_np = np.transpose(rgb_np, (1, 2, 0))  # 转为 H, W, C
-                Image.fromarray(rgb_np).save(f"{save_prefix}_DEBUG_input_RGB.png")
+                # 处理 RGB
+                rgb_base = norm_tensor_to_img(img_tensor[:3])
+                rgb_base = np.transpose(rgb_base, (1, 2, 0))  # 转为 H, W, C
+                Image.fromarray((rgb_base * 255).astype(np.uint8)).save(f"{save_prefix}_DEBUG_input_RGB.png")
 
-                # 保存第 4 个通道 (NIR)
-                nir_np = norm_tensor_to_img(img_tensor[3:4])[0]  # 取出 H, W
-                Image.fromarray(nir_np, mode='L').save(f"{save_prefix}_DEBUG_input_NIR.png")
-                print("   👉 调试图像已保存，请对比 _RGB.png 和 _NIR.png 检查输入是否完全重合。")
+                # 处理 NIR
+                nir_base = norm_tensor_to_img(img_tensor[3:4])[0]  # 取出 H, W
+                Image.fromarray((nir_base * 255).astype(np.uint8), mode='L').save(f"{save_prefix}_DEBUG_input_NIR.png")
             except Exception as e:
-                print(f"   ⚠️ 调试图像保存失败，可能是张量形状不匹配: {e}")
+                print(f"   ⚠️ 底图处理失败: {e}")
+                continue  # 如果底图都有问题，直接跳过这一张
 
             # 准备推理数据
             images = item[1].unsqueeze(0).bfloat16().cuda()
@@ -138,14 +139,14 @@ def main():
             parts = conversations.split(conv.roles[1] + ": ")
             prompt = parts[0] + conv.roles[1] + ": "
 
-            # 📢 【核心排查】：强制打印最终喂给模型的 Prompt，确认它在抓取正确的特征
             print(f"   💬 模型的真实 Prompt: \n   {prompt}")
 
             input_ids = tokenizer_image_token(prompt, tokenizer, return_tensors="pt").unsqueeze(0).cuda()
 
             # 执行推理
-            print(f"   => 正在执行特征提取...")
+            print(f"   => 正在执行特征提取与分割...")
             with torch.no_grad():
+                # 即使模型内部会生成粗糙的热力图并保存，我们这里也要拦截 pred_masks 自己画
                 output_ids, pred_masks = model.evaluate(
                     images_clip=images_clip,
                     images=images,
@@ -157,9 +158,58 @@ def main():
                     vis_save_path=save_prefix
                 )
 
-            print(f"   👉 热力图已保存至: {save_prefix}_xxx.png")
+            # =========================================================================
+            # 🎨 【核心新增：高质量 Post-Processing 完美覆盖逻辑】
+            # =========================================================================
+            if pred_masks is not None and len(pred_masks) > 0:
+                print("   🎨 正在使用 Matplotlib 生成高精度透明叠加图...")
 
-            # 更新计数器并检查是否达到最大生成数量
+                # 1. 提取预测结果并二值化
+                pred_mask = pred_masks[0].float().cpu().numpy()
+                if pred_mask.ndim == 3:
+                    pred_mask = pred_mask[0]
+
+                # 确保变成纯净的 0 和 1
+                pred_mask = (pred_mask > 0.5).astype(np.float32)
+
+                # 2. 确保 Mask 尺寸和底图完全对齐
+                H, W = rgb_base.shape[:2]
+                if pred_mask.shape != (H, W):
+                    pred_mask_img = Image.fromarray(pred_mask)
+                    pred_mask = np.array(pred_mask_img.resize((W, H), resample=Image.NEAREST))
+
+                # 3. 定义专门的高质量叠加函数
+                def save_high_quality_overlay(base_img, mask, save_path, is_gray=False):
+                    fig, ax = plt.subplots(figsize=(10, 10), dpi=150)
+
+                    # 画底图
+                    if is_gray:
+                        ax.imshow(base_img, cmap='gray')
+                    else:
+                        ax.imshow(base_img)
+
+                    # 关键步骤：使用 np.ma.masked_where 把 mask 等于 0 的地方设为完全透明
+                    # 这样颜色只会覆盖在模型真正预测的目标（树木）上
+                    transparent_overlay = np.ma.masked_where(mask == 0, mask)
+
+                    # 叠加高亮层 (cmap='autumn' 会显示为亮黄/红色，非常显眼；alpha=0.6 保证透出底层纹理)
+                    ax.imshow(transparent_overlay, cmap='autumn', alpha=0.6, interpolation='none')
+
+                    ax.axis('off')
+                    plt.savefig(save_path, bbox_inches='tight', pad_inches=0)
+                    plt.close(fig)
+
+                # 4. 生成两张终极对比图
+                save_high_quality_overlay(rgb_base, pred_mask, f"{save_prefix}_FINAL_Perfect_Overlay_RGB.png",
+                                          is_gray=False)
+                save_high_quality_overlay(nir_base, pred_mask, f"{save_prefix}_FINAL_Perfect_Overlay_NIR.png",
+                                          is_gray=True)
+
+                print(f"   👉 完美覆盖图已保存: _FINAL_Perfect_Overlay_RGB.png & _NIR.png")
+            else:
+                print("   ⚠️ 模型 evaluate 未返回有效的 pred_masks！")
+
+            # 更新计数器
             processed_count += 1
             if processed_count >= max_images_to_generate:
                 print(f"\n🛑 已达到设定的最大生成数量 ({max_images_to_generate}张)，停止搜索。")
