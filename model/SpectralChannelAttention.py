@@ -44,16 +44,19 @@ class SpectralChannelAttention(nn.Module):
         self.max_pool = nn.AdaptiveMaxPool2d(1)
 
         # 共享 MLP：两路统计信息共用同一个 MLP，减少参数
+        # 共享 MLP：修改 bias=True，给网络平移负数的能力！
         self.mlp = nn.Sequential(
-            nn.Linear(in_chans, mid_chans, bias=False),
-            nn.GELU(),
-            nn.Linear(mid_chans, in_chans, bias=False),
+            nn.Linear(in_chans, mid_chans, bias=True),  # 改为 True
+            nn.LeakyReLU(0.1, inplace=True),
+            nn.Linear(mid_chans, in_chans, bias=True),  # 改为 True
         )
 
-        # 初始化：接近均匀注意力，让训练从"平等对待所有波段"开始
+        # 初始化：同时初始化 weight 和 bias
         for m in self.mlp.modules():
             if isinstance(m, nn.Linear):
                 nn.init.xavier_uniform_(m.weight, gain=0.1)
+                # 将偏置初始化为 0（网络会自己学着把它变成正数来救活神经元）
+                nn.init.constant_(m.bias, 0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -71,7 +74,9 @@ class SpectralChannelAttention(nn.Module):
         # 通过共享 MLP 计算注意力，两路结果相加后 sigmoid 归一化
         attn = torch.sigmoid(
             self.mlp(avg_feat) + self.mlp(max_feat)
-        )                                         # [B, C]，值域 (0, 1)
+        )
+        # 记录当前批次的注意力权重，供可视化工具调用
+        self.current_attn = attn.detach().mean(dim=0)# [B, C]，值域 (0, 1)
 
         # 通道维度广播相乘，重标定各波段特征
         out = x * attn.view(B, C, 1, 1)          # [B, C, H, W]
