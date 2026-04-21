@@ -32,6 +32,16 @@ from model.llava import conversation as conversation_lib
 from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN,
                          AverageMeter, ProgressMeter, Summary, dict_to_cuda)
 
+# 统一评估：把 validate 换成 _spca_eval.enhanced_validate，新增 mIoU / mAcc / mF1
+# 等指标，保持与两组消融实验（no_aspp / no_sca）完全同口径。
+# 保留相对导入：本文件通常从 utils/LISA_4C 目录作为 CWD 执行。
+import os as _os_for_path
+import sys as _sys_for_path
+_THIS_DIR = _os_for_path.dirname(_os_for_path.abspath(__file__))
+if _THIS_DIR not in _sys_for_path.path:
+    _sys_for_path.path.insert(0, _THIS_DIR)
+from _spca_eval import enhanced_validate as _enhanced_validate
+
 IGNORE_INDEX = -100
 IMAGE_TOKEN_INDEX = -200
 
@@ -627,123 +637,16 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
 
 
 def validate(val_loader, model_engine, epoch, writer, args):
-    intersection_meter = AverageMeter("Intersec", ":6.3f", Summary.SUM)
-    union_meter = AverageMeter("Union", ":6.3f", Summary.SUM)
-    acc_iou_meter = AverageMeter("gIoU", ":6.3f", Summary.SUM)
-    class_inter_dict = {}
-    class_union_dict = {}
+    """
+    统一评估入口。
 
-    vis_dir = os.path.join(args.vis_save_path, f"epoch_{epoch}")
-    heatmap_base_dir = "/root/autodl-tmp/vis_heatmaps"
-    if args.local_rank == 0:
-        os.makedirs(vis_dir, exist_ok=True)
-        os.makedirs(heatmap_base_dir, exist_ok=True)
-
-    model_engine.eval()
-
-    for batch_idx, input_dict in enumerate(tqdm.tqdm(val_loader)):
-        image_paths = input_dict.get("image_paths", [])
-        batch_classes = input_dict.get("sampled_classes_list", [])
-
-        torch.cuda.empty_cache()
-        input_dict = dict_to_cuda(input_dict)
-
-        if args.precision == "fp16":
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].half(), input_dict[
-                "images_clip"].half()
-        elif args.precision == "bf16":
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].bfloat16(), input_dict[
-                "images_clip"].bfloat16()
-        else:
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].float(), input_dict[
-                "images_clip"].float()
-
-        input_dict["inference"] = True
-        input_dict["vis_save_path"] = os.path.join(heatmap_base_dir,
-                                                   f"epoch_{epoch}_batch_{batch_idx}") if batch_idx < 5 else None
-
-        with torch.no_grad():
-            output_dict = model_engine(**input_dict)
-
-        pred_masks, gt_masks = output_dict["pred_masks"], output_dict["gt_masks"]
-
-        for i, (pred_mask, gt_mask) in enumerate(zip(pred_masks, gt_masks)):
-            if args.local_rank == 0:
-                try:
-                    if i >= len(image_paths): continue
-                    img_path = image_paths[i]
-                    cls_name = batch_classes[i][0] if i < len(batch_classes) and isinstance(batch_classes[i],
-                                                                                            list) else (
-                        str(batch_classes[i]) if i < len(batch_classes) else "Unknown")
-
-                    ori_image = None
-                    if img_path.endswith('.npy'):
-                        try:
-                            ori_image = np.load(img_path)
-                            if ori_image.shape[0] in [3, 4]: ori_image = ori_image.transpose(1, 2, 0)
-                            ori_image = cv2.cvtColor(ori_image[:, :, :3].astype(np.uint8), cv2.COLOR_RGB2BGR)
-                        except:
-                            continue
-                    else:
-                        ori_image = cv2.imread(img_path)
-
-                    if ori_image is None: continue
-                    w, h = ori_image.shape[1], ori_image.shape[0]
-
-                    pred_mask_vis = (pred_mask > 0).float().cpu().numpy().squeeze()
-                    gt_mask_vis = (gt_mask > 0.5).float().cpu().numpy().squeeze()
-
-                    pred_mask_vis = cv2.resize((pred_mask_vis * 255).astype(np.uint8), (w, h),
-                                               interpolation=cv2.INTER_NEAREST)
-                    gt_mask_vis = cv2.resize((gt_mask_vis * 255).astype(np.uint8), (w, h),
-                                             interpolation=cv2.INTER_NEAREST)
-
-                    inter = np.logical_and(pred_mask_vis > 0, gt_mask_vis > 0).sum()
-                    union = np.logical_or(pred_mask_vis > 0, gt_mask_vis > 0).sum()
-                    this_iou = inter / (union + 1e-6)
-
-                    intersection_meter.update(inter)
-                    union_meter.update(union)
-                    acc_iou_meter.update(this_iou, n=1)
-
-                    if cls_name not in class_inter_dict: class_inter_dict[cls_name], class_union_dict[cls_name] = 0, 0
-                    class_inter_dict[cls_name] += inter
-                    class_union_dict[cls_name] += union
-
-                    print(
-                        f"   -> [Val] Class: {cls_name:<10} | IoU: {this_iou:.4f} | Img: {os.path.basename(img_path)}")
-
-                    vis_img = ori_image.copy()
-                    color_mask = np.zeros_like(vis_img)
-                    color_mask[pred_mask_vis > 0] = [0, 255, 0]
-                    mask_indices = pred_mask_vis > 0
-                    if mask_indices.any():
-                        vis_img[mask_indices] = cv2.addWeighted(vis_img[mask_indices], 0.5, color_mask[mask_indices],
-                                                                0.5, 0)
-
-                    cv2.rectangle(vis_img, (5, 5), (400, 45), (0, 0, 0), -1)
-                    cv2.putText(vis_img, f"{cls_name} | IoU: {this_iou:.2f}", (10, 35), cv2.FONT_HERSHEY_SIMPLEX, 1,
-                                (255, 255, 255), 2)
-                    save_name = os.path.basename(img_path).replace('.npy', f'_{cls_name}.jpg') if img_path.endswith(
-                        '.npy') else os.path.splitext(os.path.basename(img_path))[0] + f"_{cls_name}.jpg"
-                    cv2.imwrite(os.path.join(vis_dir, save_name), vis_img)
-
-                except Exception as e:
-                    print(f"Visualization Error: {e}")
-                    continue
-
-    if args.local_rank == 0:
-        print(f"\n=============================================")
-        print(f"Validation Done. Images saved to: {vis_dir}")
-        print(f"Overall Average gIoU: {acc_iou_meter.avg:.4f}")
-        print(f"Overall Average cIoU: {intersection_meter.sum / (union_meter.sum + 1e-6):.4f}")
-        print(f"\n---------- Class-wise cIoU ----------")
-        for c_name in sorted(class_inter_dict.keys()):
-            c_ciou = class_inter_dict[c_name] / (class_union_dict[c_name] + 1e-6)
-            print(f"Category: {c_name:<15} | cIoU: {c_ciou:.4f}")
-        print(f"=============================================\n")
-
-    return acc_iou_meter.avg, intersection_meter.sum / (union_meter.sum + 1e-6)
+    直接委托给 _spca_eval.enhanced_validate —— 它完整保留了原本的
+    可视化 / 日志行为（per-sample IoU 打印、cv2 叠加图保存到 vis_dir 等），
+    并在此之上累加每类 TP/FP/FN/TN，额外输出 mIoU / mAcc / mF1 /
+    mPrecision / mRecall / overall PixelAcc，同步写 TensorBoard 和
+    args.log_txt_path。返回值仍为 (giou, ciou)，与 main 里的调用约定一致。
+    """
+    return _enhanced_validate(val_loader, model_engine, epoch, writer, args)
 
 
 if __name__ == "__main__":
