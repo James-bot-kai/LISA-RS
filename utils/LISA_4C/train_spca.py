@@ -37,7 +37,7 @@ from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_I
 # 保留相对导入：本文件通常从 utils/LISA_4C 目录作为 CWD 执行。
 import os as _os_for_path
 import sys as _sys_for_path
-_THIS_DIR = _os_for_path.dirname(_os_for_path.abspath(__file__))
+_THIS_DIR = _os_for_path.path.dirname(_os_for_path.path.abspath(__file__))
 if _THIS_DIR not in _sys_for_path.path:
     _sys_for_path.path.insert(0, _THIS_DIR)
 from _spca_eval import enhanced_validate as _enhanced_validate
