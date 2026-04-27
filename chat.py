@@ -49,7 +49,7 @@ def parse_args(args):
     )
     return parser.parse_args(args)
 
-#图像预处理
+#图像预处理 包括像素值归一化和补齐为正方形输入
 def preprocess(
     x,
     pixel_mean=torch.Tensor([123.675, 116.28, 103.53]).view(-1, 1, 1),
