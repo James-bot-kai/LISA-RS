@@ -18,26 +18,6 @@ from .SpectralChannelAttention import SpectralChannelAttention
 from .llava.model.language_model.llava_llama import (LlavaLlamaForCausalLM,
                                                      LlavaLlamaModel)
 from .segment_anything import build_sam_vit_h
-from typing import List
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import os
-import cv2
-import numpy as np
-import matplotlib.pyplot as plt
-from torch.utils.checkpoint import checkpoint
-
-from transformers import BitsAndBytesConfig, CLIPVisionModel
-
-from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN,
-                         DEFAULT_IMAGE_PATCH_TOKEN)
-from .SpectralChannelAttention import SpectralChannelAttention
-
-from .llava.model.language_model.llava_llama import (LlavaLlamaForCausalLM,
-                                                     LlavaLlamaModel)
-from .segment_anything import build_sam_vit_h
 
 
 def plot_feature_map(feature_tensor, original_rgb, save_path, title="Feature Map"):
@@ -110,57 +90,65 @@ def plot_feature_map(feature_tensor, original_rgb, save_path, title="Feature Map
 # Scheme 3: Side-Tuning Modules
 # =================================================================
 
-class ASPP(nn.Module):
+class MultiScaleSpectralBlock(nn.Module):
     """
-    空洞空间卷积池化金字塔 (Atrous Spatial Pyramid Pooling)
-    用于提取多尺度上下文特征。
+    专为多光谱旁路设计的多尺度特征提取模块。
+    替代 ASPP，避免大空洞率导致的光谱签名互相污染。
     """
 
-    def __init__(self, in_channels, out_channels, dilations=[3, 6]):
-        super(ASPP, self).__init__()
-        # 1. 1x1 Conv (保留原始感受野)
-        self.aspp1 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 1, bias=False),
-            nn.BatchNorm2d(out_channels),
+    def __init__(self, in_channels, out_channels):
+        super(MultiScaleSpectralBlock, self).__init__()
+
+        # 分支1：1x1 卷积。绝对保留当前 16x16 区域纯粹的“光谱签名”，不混入任何空间杂质
+        self.branch1 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 2. 3x3 Conv, dilation=dilations[0] (中等感受野)
-        self.aspp2 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 3, padding=dilations[0], dilation=dilations[0], bias=False),
-            nn.BatchNorm2d(out_channels),
+
+        # 分支2：3x3 卷积。捕获极其紧凑的局部空间结构（边缘、形状）
+        self.branch2 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 3. 3x3 Conv, dilation=dilations[1] (大感受野)
-        self.aspp3 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 3, padding=dilations[1], dilation=dilations[1], bias=False),
-            nn.BatchNorm2d(out_channels),
+
+        # 分支3：两个 3x3 卷积堆叠（等效于 5x5 感受野，但更平滑）。获取稍大一点的局部上下文，但不使用空洞
+        self.branch3 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
+            nn.GELU(),
+            nn.Conv2d(out_channels // 4, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 4. 全局平均池化 (获取全局图像级上下文)
-        self.global_avg_pool = nn.Sequential(
+
+        # 分支4：全局池化。保留图像级的宏观场景先验（比如“这是一张城市图还是郊区图”）
+        self.branch4 = nn.Sequential(
             nn.AdaptiveAvgPool2d((1, 1)),
-            nn.Conv2d(in_channels, out_channels, 1, bias=False),
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=1, bias=False),
             nn.GELU()
         )
-        # 5. 融合投影层
+
+        # 特征融合
         self.project = nn.Sequential(
-            nn.Conv2d(out_channels * 4, out_channels, 1, bias=False),
+            nn.Conv2d(out_channels, out_channels, kernel_size=1, bias=False),
             nn.BatchNorm2d(out_channels),
             nn.GELU(),
-            nn.Dropout(0.1)  # 稍微加点 Dropout 防止过拟合
+            nn.Dropout(0.1)
         )
 
     def forward(self, x):
-        x1 = self.aspp1(x)
-        x2 = self.aspp2(x)
-        x3 = self.aspp3(x)
-        x4 = self.global_avg_pool(x)
-        # 将全局池化特征上采样回原来的空间尺寸
-        x4 = x4.expand(-1, -1, x.shape[2], x.shape[3])
+        b1 = self.branch1(x)
+        b2 = self.branch2(x)
+        b3 = self.branch3(x)
 
-        # 在通道维度拼接
-        x_concat = torch.cat([x1, x2, x3, x4], dim=1)
-        return self.project(x_concat)
+        b4 = self.branch4(x)
+        b4 = b4.expand(-1, -1, x.shape[2], x.shape[3])  # 广播回原尺寸
+
+        # 在通道维度拼接：完美融合了“纯光谱”、“局部结构”、“中等局部上下文”和“全局先验”
+        out = torch.cat([b1, b2, b3, b4], dim=1)
+        return self.project(out)
 
 
 class SpectralSideNetwork(nn.Module):
@@ -191,7 +179,7 @@ class SpectralSideNetwork(nn.Module):
         )
 
         # 核心模块：ASPP 提取多尺度光谱上下文
-        self.aspp = ASPP(in_channels=256, out_channels=256, dilations=[3, 6])
+        self.multi_scale_spectral = MultiScaleSpectralBlock(in_channels=256, out_channels=256)
 
         # 最终映射：将通道数对齐到 ViT 的 embed_dim (1280)
         self.final_proj = nn.Conv2d(256, embed_dim, kernel_size=1)
@@ -206,7 +194,7 @@ class SpectralSideNetwork(nn.Module):
     def forward(self, x):
         x = self.spectral_attn(x)  # 波段重标定  [B, C_in, H, W]
         x = self.stem(x)  # 输出: [B, 256, H/16, W/16]
-        x = self.aspp(x)  # 输出: [B, 256, H/16, W/16]
+        x = self.multi_scale_spectral(x)  # 输出: [B, 256, H/16, W/16]
         x = self.final_proj(x)  # 输出: [B, 1280, H/16, W/16]
         return x
 
@@ -699,7 +687,7 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
             def vit_hook(module, input, output):
                 vit_features.append(output[0].detach().cpu().float())
 
-            h1 = self.model.visual_model.image_encoder.side_network.aspp.register_forward_hook(side_hook)
+            h1 = self.model.visual_model.image_encoder.side_network.multi_scale_spectral.register_forward_hook(side_hook)
             h2 = self.model.visual_model.image_encoder.original_encoder.blocks[-1].register_forward_hook(vit_hook)
             hooks.extend([h1, h2])
 
@@ -852,57 +840,65 @@ def plot_feature_map(feature_tensor, original_rgb, save_path, title="Feature Map
 # Scheme 3: Side-Tuning Modules
 # =================================================================
 
-class ASPP(nn.Module):
+class MultiScaleSpectralBlock(nn.Module):
     """
-    空洞空间卷积池化金字塔 (Atrous Spatial Pyramid Pooling)
-    用于提取多尺度上下文特征。
+    专为多光谱旁路设计的多尺度特征提取模块。
+    替代 ASPP，避免大空洞率导致的光谱签名互相污染。
     """
 
-    def __init__(self, in_channels, out_channels, dilations=[3, 6]):
-        super(ASPP, self).__init__()
-        # 1. 1x1 Conv (保留原始感受野)
-        self.aspp1 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 1, bias=False),
-            nn.BatchNorm2d(out_channels),
+    def __init__(self, in_channels, out_channels):
+        super(MultiScaleSpectralBlock, self).__init__()
+
+        # 分支1：1x1 卷积。绝对保留当前 16x16 区域纯粹的“光谱签名”，不混入任何空间杂质
+        self.branch1 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 2. 3x3 Conv, dilation=dilations[0] (中等感受野)
-        self.aspp2 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 3, padding=dilations[0], dilation=dilations[0], bias=False),
-            nn.BatchNorm2d(out_channels),
+
+        # 分支2：3x3 卷积。捕获极其紧凑的局部空间结构（边缘、形状）
+        self.branch2 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 3. 3x3 Conv, dilation=dilations[1] (大感受野)
-        self.aspp3 = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, 3, padding=dilations[1], dilation=dilations[1], bias=False),
-            nn.BatchNorm2d(out_channels),
+
+        # 分支3：两个 3x3 卷积堆叠（等效于 5x5 感受野，但更平滑）。获取稍大一点的局部上下文，但不使用空洞
+        self.branch3 = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
+            nn.GELU(),
+            nn.Conv2d(out_channels // 4, out_channels // 4, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels // 4),
             nn.GELU()
         )
-        # 4. 全局平均池化 (获取全局图像级上下文)
-        self.global_avg_pool = nn.Sequential(
+
+        # 分支4：全局池化。保留图像级的宏观场景先验（比如“这是一张城市图还是郊区图”）
+        self.branch4 = nn.Sequential(
             nn.AdaptiveAvgPool2d((1, 1)),
-            nn.Conv2d(in_channels, out_channels, 1, bias=False),
+            nn.Conv2d(in_channels, out_channels // 4, kernel_size=1, bias=False),
             nn.GELU()
         )
-        # 5. 融合投影层
+
+        # 特征融合
         self.project = nn.Sequential(
-            nn.Conv2d(out_channels * 4, out_channels, 1, bias=False),
+            nn.Conv2d(out_channels, out_channels, kernel_size=1, bias=False),
             nn.BatchNorm2d(out_channels),
             nn.GELU(),
-            nn.Dropout(0.1)  # 稍微加点 Dropout 防止过拟合
+            nn.Dropout(0.1)
         )
 
     def forward(self, x):
-        x1 = self.aspp1(x)
-        x2 = self.aspp2(x)
-        x3 = self.aspp3(x)
-        x4 = self.global_avg_pool(x)
-        # 将全局池化特征上采样回原来的空间尺寸
-        x4 = x4.expand(-1, -1, x.shape[2], x.shape[3])
+        b1 = self.branch1(x)
+        b2 = self.branch2(x)
+        b3 = self.branch3(x)
 
-        # 在通道维度拼接
-        x_concat = torch.cat([x1, x2, x3, x4], dim=1)
-        return self.project(x_concat)
+        b4 = self.branch4(x)
+        b4 = b4.expand(-1, -1, x.shape[2], x.shape[3])  # 广播回原尺寸
+
+        # 在通道维度拼接：完美融合了“纯光谱”、“局部结构”、“中等局部上下文”和“全局先验”
+        out = torch.cat([b1, b2, b3, b4], dim=1)
+        return self.project(out)
 
 
 class SpectralSideNetwork(nn.Module):
@@ -933,7 +929,7 @@ class SpectralSideNetwork(nn.Module):
         )
 
         # 核心模块：ASPP 提取多尺度光谱上下文
-        self.aspp = ASPP(in_channels=256, out_channels=256, dilations=[3, 6])
+        self.multi_scale_spectral = MultiScaleSpectralBlock(in_channels=256, out_channels=256)
 
         # 最终映射：将通道数对齐到 ViT 的 embed_dim (1280)
         self.final_proj = nn.Conv2d(256, embed_dim, kernel_size=1)
@@ -948,7 +944,7 @@ class SpectralSideNetwork(nn.Module):
     def forward(self, x):
         x = self.spectral_attn(x)  # 波段重标定  [B, C_in, H, W]
         x = self.stem(x)  # 输出: [B, 256, H/16, W/16]
-        x = self.aspp(x)  # 输出: [B, 256, H/16, W/16]
+        x = self.multi_scale_spectral(x)  # 输出: [B, 256, H/16, W/16]
         x = self.final_proj(x)  # 输出: [B, 1280, H/16, W/16]
         return x
 
@@ -1441,7 +1437,7 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
             def vit_hook(module, input, output):
                 vit_features.append(output[0].detach().cpu().float())
 
-            h1 = self.model.visual_model.image_encoder.side_network.aspp.register_forward_hook(side_hook)
+            h1 = self.model.visual_model.image_encoder.side_network.multi_scale_spectral.register_forward_hook(side_hook)
             h2 = self.model.visual_model.image_encoder.original_encoder.blocks[-1].register_forward_hook(vit_hook)
             hooks.extend([h1, h2])
 
