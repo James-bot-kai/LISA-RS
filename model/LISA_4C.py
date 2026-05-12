@@ -280,7 +280,7 @@ class GatedFusionModule(nn.Module):
 
 
 class SideTunedImageEncoder(nn.Module):
-    def __init__(self, original_encoder, side_in_chans=1, fusion_freq=4):
+    def __init__(self, original_encoder, side_in_chans=1, fusion_freq=4, fusion_indices=None):
         super().__init__()
         self.original_encoder = original_encoder
         self.img_size = original_encoder.img_size
@@ -291,9 +291,16 @@ class SideTunedImageEncoder(nn.Module):
         self.side_network = SpectralSideNetwork(in_chans=side_in_chans, embed_dim=self.embed_dim)
 
         num_blocks = len(original_encoder.blocks)
-        num_fusions = (num_blocks + fusion_freq - 1) // fusion_freq
+        if fusion_indices is not None:
+            self._fusion_indices = sorted(fusion_indices)
+        else:
+            self._fusion_indices = [i for i in range(num_blocks) if (i + 1) % fusion_freq == 0]
+
+        # map: block_index → position in fusion_modules list
+        self._fusion_map = {blk_i: pos for pos, blk_i in enumerate(self._fusion_indices)}
+
         self.fusion_modules = nn.ModuleList([
-            GatedFusionModule(self.embed_dim) for _ in range(num_fusions)
+            GatedFusionModule(self.embed_dim) for _ in range(len(self._fusion_indices))
         ])
 
         # 冻结原始参数
@@ -309,12 +316,8 @@ class SideTunedImageEncoder(nn.Module):
         if self.original_encoder.pos_embed is not None:
             x_rgb = x_rgb + self.original_encoder.pos_embed
 
-        # ==========================================================
-        # 👑 关键补丁：
         # 因为原始主干（patch_embed）被冻结，此时 x_rgb 的 requires_grad 为 False。
         # PyTorch 的 checkpoint 要求输入张量必须能计算梯度，否则会直接报错退出。
-        # 这里手动开启梯度追踪，不会影响冻结的主干，但能确保梯度顺利流向你的旁路！
-        # ==========================================================
         if self.training and not x_rgb.requires_grad:
             x_rgb.requires_grad_(True)
 
@@ -326,18 +329,11 @@ class SideTunedImageEncoder(nn.Module):
         if x_spectral.dtype != target_dtype or x_spectral.device != target_device:
             x_spectral = x_spectral.to(dtype=target_dtype, device=target_device)
 
-        fusion_idx = 0
         for i, blk in enumerate(self.original_encoder.blocks):
-            # ==========================================================
-            # 🛠 修改点：使用 checkpoint 用时间换显存
-            # use_reentrant=False 是 PyTorch 2.0+ 推荐的安全写法
-            # ==========================================================
             x_rgb = checkpoint(blk, x_rgb, use_reentrant=False)
-
-            if (i + 1) % self.fusion_freq == 0:
-                if fusion_idx < len(self.fusion_modules):
-                    x_rgb = self.fusion_modules[fusion_idx](side_feat=x_spectral, main_feat=x_rgb)
-                    fusion_idx += 1
+            if i in self._fusion_map:
+                fuse_pos = self._fusion_map[i]
+                x_rgb = self.fusion_modules[fuse_pos](side_feat=x_spectral, main_feat=x_rgb)
 
         x_rgb = self.original_encoder.neck(x_rgb.permute(0, 3, 1, 2))
         return x_rgb
@@ -380,19 +376,24 @@ class LisaMetaModel:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
             self.initialize_lisa_modules(self.config)
 
+    def _get_fusion_kwargs(self):
+        """Hook for subclasses to override the ZGFM fusion strategy."""
+        return {"fusion_freq": 4}
+
     def initialize_lisa_modules(self, config):
         self.visual_model = build_sam_vit_h(self.vision_pretrained)
 
         for param in self.visual_model.parameters():
             param.requires_grad = False
 
-        print(f"Converting SAM to Side-Tuned Model (In: {self.sam_in_channels}, Side: {self.sam_in_channels})")
+        fusion_kwargs = self._get_fusion_kwargs()
+        print(f"Converting SAM to Side-Tuned Model (In: {self.sam_in_channels}, fusion: {fusion_kwargs})")
 
         side_channels = self.sam_in_channels
         self.visual_model.image_encoder = SideTunedImageEncoder(
             original_encoder=self.visual_model.image_encoder,
             side_in_chans=side_channels,
-            fusion_freq=4
+            **fusion_kwargs
         )
 
         self.visual_model.image_encoder.side_network.train()
@@ -1030,7 +1031,7 @@ class GatedFusionModule(nn.Module):
 
 
 class SideTunedImageEncoder(nn.Module):
-    def __init__(self, original_encoder, side_in_chans=1, fusion_freq=4):
+    def __init__(self, original_encoder, side_in_chans=1, fusion_freq=4, fusion_indices=None):
         super().__init__()
         self.original_encoder = original_encoder
         self.img_size = original_encoder.img_size
@@ -1041,9 +1042,16 @@ class SideTunedImageEncoder(nn.Module):
         self.side_network = SpectralSideNetwork(in_chans=side_in_chans, embed_dim=self.embed_dim)
 
         num_blocks = len(original_encoder.blocks)
-        num_fusions = (num_blocks + fusion_freq - 1) // fusion_freq
+        if fusion_indices is not None:
+            self._fusion_indices = sorted(fusion_indices)
+        else:
+            self._fusion_indices = [i for i in range(num_blocks) if (i + 1) % fusion_freq == 0]
+
+        # map: block_index → position in fusion_modules list
+        self._fusion_map = {blk_i: pos for pos, blk_i in enumerate(self._fusion_indices)}
+
         self.fusion_modules = nn.ModuleList([
-            GatedFusionModule(self.embed_dim) for _ in range(num_fusions)
+            GatedFusionModule(self.embed_dim) for _ in range(len(self._fusion_indices))
         ])
 
         # 冻结原始参数
@@ -1059,12 +1067,8 @@ class SideTunedImageEncoder(nn.Module):
         if self.original_encoder.pos_embed is not None:
             x_rgb = x_rgb + self.original_encoder.pos_embed
 
-        # ==========================================================
-        # 👑 关键补丁：
         # 因为原始主干（patch_embed）被冻结，此时 x_rgb 的 requires_grad 为 False。
         # PyTorch 的 checkpoint 要求输入张量必须能计算梯度，否则会直接报错退出。
-        # 这里手动开启梯度追踪，不会影响冻结的主干，但能确保梯度顺利流向你的旁路！
-        # ==========================================================
         if self.training and not x_rgb.requires_grad:
             x_rgb.requires_grad_(True)
 
@@ -1076,18 +1080,11 @@ class SideTunedImageEncoder(nn.Module):
         if x_spectral.dtype != target_dtype or x_spectral.device != target_device:
             x_spectral = x_spectral.to(dtype=target_dtype, device=target_device)
 
-        fusion_idx = 0
         for i, blk in enumerate(self.original_encoder.blocks):
-            # ==========================================================
-            # 🛠 修改点：使用 checkpoint 用时间换显存
-            # use_reentrant=False 是 PyTorch 2.0+ 推荐的安全写法
-            # ==========================================================
             x_rgb = checkpoint(blk, x_rgb, use_reentrant=False)
-
-            if (i + 1) % self.fusion_freq == 0:
-                if fusion_idx < len(self.fusion_modules):
-                    x_rgb = self.fusion_modules[fusion_idx](side_feat=x_spectral, main_feat=x_rgb)
-                    fusion_idx += 1
+            if i in self._fusion_map:
+                fuse_pos = self._fusion_map[i]
+                x_rgb = self.fusion_modules[fuse_pos](side_feat=x_spectral, main_feat=x_rgb)
 
         x_rgb = self.original_encoder.neck(x_rgb.permute(0, 3, 1, 2))
         return x_rgb
@@ -1130,19 +1127,24 @@ class LisaMetaModel:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
             self.initialize_lisa_modules(self.config)
 
+    def _get_fusion_kwargs(self):
+        """Hook for subclasses to override the ZGFM fusion strategy."""
+        return {"fusion_freq": 4}
+
     def initialize_lisa_modules(self, config):
         self.visual_model = build_sam_vit_h(self.vision_pretrained)
 
         for param in self.visual_model.parameters():
             param.requires_grad = False
 
-        print(f"Converting SAM to Side-Tuned Model (In: {self.sam_in_channels}, Side: {self.sam_in_channels})")
+        fusion_kwargs = self._get_fusion_kwargs()
+        print(f"Converting SAM to Side-Tuned Model (In: {self.sam_in_channels}, fusion: {fusion_kwargs})")
 
         side_channels = self.sam_in_channels
         self.visual_model.image_encoder = SideTunedImageEncoder(
             original_encoder=self.visual_model.image_encoder,
             side_in_chans=side_channels,
-            fusion_freq=4
+            **fusion_kwargs
         )
 
         self.visual_model.image_encoder.side_network.train()
