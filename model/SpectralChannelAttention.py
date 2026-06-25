@@ -51,11 +51,11 @@ class SpectralChannelAttention(nn.Module):
             nn.Linear(mid_chans, in_chans, bias=True),  # 改为 True
         )
 
-        # 初始化：同时初始化 weight 和 bias
+        # 初始化：gain=1.0 让初始输出有合理方差，sigmoid 不会全卡在 0.5
+        # （原 gain=0.1 在 LoRA+ZeRO+bf16 训练下梯度更新被舍入吃掉 → SPCA 训不动）
         for m in self.mlp.modules():
             if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight, gain=0.1)
-                # 将偏置初始化为 0（网络会自己学着把它变成正数来救活神经元）
+                nn.init.xavier_uniform_(m.weight, gain=1.0)
                 nn.init.constant_(m.bias, 0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

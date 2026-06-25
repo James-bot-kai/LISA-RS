@@ -111,6 +111,12 @@ def parse_args(args):
     parser.add_argument("--use_mm_start_end", action="store_true", default=True)
     parser.add_argument("--conv_type", default="llava_v1", type=str)
 
+    # ── SPCA 单独高 lr 续训专用 ────────────────────────────
+    parser.add_argument("--spca_lr_mul", default=1.0, type=float,
+                        help="SPCA 参数学习率倍率（10.0 表示用 10× lr 单独训练 SPCA）")
+    parser.add_argument("--reinit_spca", action="store_true", default=False,
+                        help="加载 ckpt 后用 xavier(gain=1.0) 重置 SPCA mlp，让它从可训练状态重启")
+
     return parser.parse_args(args)
 
 
@@ -310,6 +316,58 @@ def main(args):
                 "spectral_attn"]):
             p.requires_grad = True
 
+    # ─────────────────────────────────────────────────────────────
+    # 关键：SPCA 高 lr 续训时，提前手动加载模型权重 + 重置 SPCA
+    #   原因：DeepSpeed bf16 ZeRO-2 的 load_checkpoint 即使 load_module_only=True
+    #         也会试图读 optimizer state 来恢复 fp32 master，导致 param_group
+    #         形状校验失败。所以我们绕过 DS 的 ckpt 机制，直接 torch.load。
+    # ─────────────────────────────────────────────────────────────
+    if args.spca_lr_mul != 1.0 and args.resume:
+        import glob as _glob
+        ckpt_files = sorted(_glob.glob(
+            _os_for_path.path.join(args.resume, "global_step*", "mp_rank_00_model_states.pt")
+        ))
+        if ckpt_files:
+            ckpt_file = ckpt_files[-1]
+            if args.local_rank == 0:
+                print(f"★ 手动加载模型权重（绕开 DeepSpeed optimizer 校验）: {ckpt_file}")
+            loaded = torch.load(ckpt_file, map_location="cpu")
+            if isinstance(loaded, dict) and "module" in loaded:
+                loaded = loaded["module"]
+            missing, unexpected = model.load_state_dict(loaded, strict=False)
+            if args.local_rank == 0:
+                print(f"   state_dict 加载完毕: missing={len(missing)}, unexpected={len(unexpected)}")
+                if len(unexpected) > 0:
+                    print(f"   sample unexpected: {unexpected[0]}")
+
+            # 检查 SPCA 是否真的被加载（abs.mean 应该 ≈ 0.052 if it's the old ckpt）
+            for n, p in model.named_parameters():
+                if "spectral_attn.mlp.0.weight" in n:
+                    print(f"   ★ 加载后 SPCA mlp[0].weight abs.mean = {p.float().abs().mean().item():.5f}")
+                    break
+
+            # 这里就重置 SPCA，避免后面 deepspeed load_checkpoint 再覆盖
+            if args.reinit_spca:
+                import torch.nn as _nn
+                n_reset = 0
+                for name, m in model.named_modules():
+                    if name.endswith("spectral_attn") and hasattr(m, "mlp"):
+                        for sub in m.mlp.modules():
+                            if isinstance(sub, _nn.Linear):
+                                _nn.init.xavier_uniform_(sub.weight, gain=1.0)
+                                _nn.init.constant_(sub.bias, 0.0)
+                                n_reset += 1
+                if args.local_rank == 0:
+                    print(f"   ★ 已重置 {n_reset} 个 SPCA Linear 层 (xavier gain=1.0, bias=0)")
+
+            # 阻止后面 DeepSpeed 的 load_checkpoint 和重复 reinit
+            args.resume = ""
+            args.auto_resume = False
+            args.reinit_spca = False   # 已在此处 reset，避免 DS init 后再 reset 一次
+        else:
+            if args.local_rank == 0:
+                print(f"⚠ 没在 {args.resume} 找到 mp_rank_00_model_states.pt，回退到 DeepSpeed 加载")
+
     world_size = torch.cuda.device_count()
     args.distributed = world_size > 1
 
@@ -382,12 +440,73 @@ def main(args):
             print(f"  [已激活] {n}: {size:,}")
         print("=====================================\n")
 
+    # ────────────────────────────────────────────────────────
+    # SPCA 单独 lr：把 trainable params 分两组，spectral_attn 单独一组
+    # ────────────────────────────────────────────────────────
+    if args.spca_lr_mul != 1.0:
+        spca_params, other_params = [], []
+        for n, p in model.named_parameters():
+            if not p.requires_grad:
+                continue
+            if "spectral_attn" in n:
+                spca_params.append(p)
+            else:
+                other_params.append(p)
+        if args.local_rank == 0:
+            print(f"\n★ SPCA 高 lr 训练模式：")
+            print(f"  spca_params:  {len(spca_params)} 个张量,  lr = {args.lr * args.spca_lr_mul}")
+            print(f"  other_params: {len(other_params)} 个张量,  lr = {args.lr}")
+        model_params_for_ds = [
+            {"params": other_params,  "lr": args.lr},
+            {"params": spca_params,   "lr": args.lr * args.spca_lr_mul},
+        ]
+    else:
+        model_params_for_ds = list(model.parameters())
+
     model_engine, optimizer, train_loader, scheduler = deepspeed.initialize(
-        model=model, model_parameters=model.parameters(), training_data=train_dataset,
+        model=model, model_parameters=model_params_for_ds, training_data=train_dataset,
         collate_fn=partial(custom_collate_fn, tokenizer=tokenizer, conv_type=args.conv_type,
                            use_mm_start_end=args.use_mm_start_end, local_rank=args.local_rank),
         config=ds_config,
     )
+
+    # ── 关键诊断：确认 DS scheduler 没把 SPCA 的 10× lr 覆盖掉 ──────
+    if args.local_rank == 0:
+        print("\n" + "★" * 60)
+        print("DeepSpeed 初始化后的实际 param_groups 和 lr：")
+        underlying = optimizer.optimizer if hasattr(optimizer, "optimizer") else optimizer
+        for gi, group in enumerate(underlying.param_groups):
+            n_params = sum(p.numel() for p in group["params"])
+            print(f"  group {gi}: lr={group['lr']:.6g}  params={len(group['params'])}  total_numel={n_params:,}")
+
+        # DS 内置的 WarmupDecayLR 使用 max_lrs/min_lrs（list, 一个值 per group）
+        # 需要把 group 1 (SPCA) 的 max_lr 改成 spca_lr_mul × base_lr，否则
+        # scheduler.step() 会把所有 group 拉回 warmup_max_lr 单一值
+        if args.spca_lr_mul != 1.0 and len(underlying.param_groups) >= 2:
+            spca_target_lr = args.lr * args.spca_lr_mul
+            # 1) 改 param_group 的 lr（立刻生效）
+            underlying.param_groups[1]["lr"] = spca_target_lr
+            # 2) 改 scheduler 的 max_lrs（warmup 终点 + decay 起点）
+            for attr in ("max_lrs", "warmup_max_lrs"):
+                if hasattr(scheduler, attr):
+                    lrs = getattr(scheduler, attr)
+                    while len(lrs) < 2:
+                        lrs.append(spca_target_lr)
+                    lrs[1] = spca_target_lr
+                    print(f"  ✓ 已设置 scheduler.{attr} = {lrs}")
+            # 3) 改 base_lrs（PyTorch 通用属性）
+            if hasattr(scheduler, "base_lrs"):
+                while len(scheduler.base_lrs) < 2:
+                    scheduler.base_lrs.append(spca_target_lr)
+                scheduler.base_lrs[1] = spca_target_lr
+                print(f"  ✓ 已设置 scheduler.base_lrs = {scheduler.base_lrs}")
+            # 4) 兜底：min_lrs 也需要按比例缩放，否则 warmup 起点也会被压平
+            if hasattr(scheduler, "min_lrs"):
+                while len(scheduler.min_lrs) < 2:
+                    scheduler.min_lrs.append(0.0)
+                # min_lr 保持 0（warmup 起点），不改
+            print(f"  ✓ SPCA group 实际 lr = {underlying.param_groups[1]['lr']:.6g}")
+        print("★" * 60 + "\n")
 
     # ==========================================================
     # [强化] 断点续训 (Resume Training) 逻辑
@@ -398,16 +517,49 @@ def main(args):
             args.resume = resume_dir
 
     if args.resume:
-        print(f"尝试从 {args.resume} 恢复训练权重和优化器状态...")
+        # SPCA 高 lr 续训：必须只加载模型权重，不加载旧优化器/scheduler
+        #   旧 optimizer 状态没有 SPCA 单独的 param group，且 scheduler lr 在衰减末期
+        module_only = (args.spca_lr_mul != 1.0)
+        print(f"尝试从 {args.resume} 恢复训练权重"
+              + ("（仅模型权重，重新开始优化器）" if module_only else "（包含优化器+scheduler）") + " ...")
         try:
-            load_path, client_state = model_engine.load_checkpoint(args.resume, load_module_strict=False)
-            with open(os.path.join(args.resume, "latest"), "r") as f:
-                ckpt_dir = f.readlines()[0].strip()
-            args.start_epoch = (int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch)
-            print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
+            load_path, client_state = model_engine.load_checkpoint(
+                args.resume,
+                load_module_strict=False,
+                load_optimizer_states=not module_only,
+                load_lr_scheduler_states=not module_only,
+                load_module_only=module_only,
+            )
+            if module_only:
+                args.start_epoch = 0
+                print(f"✅ 已加载模型权重，optimizer/scheduler 全新启动。从 Epoch 0 训练。")
+            else:
+                with open(os.path.join(args.resume, "latest"), "r") as f:
+                    ckpt_dir = f.readlines()[0].strip()
+                args.start_epoch = (int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch)
+                print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
         except Exception as e:
             print(f"⚠️ 恢复训练失败 (可能是找不到 checkpoint 文件): {e}\n模型将从 Epoch 0 重新开始训练。")
             args.start_epoch = 0
+
+    # ────────────────────────────────────────────────────────
+    # 续训专用：重置 SPCA 权重为 xavier(gain=1.0)
+    # 必须在 load_checkpoint 之后调用，否则会被 ckpt 覆盖回去
+    # ────────────────────────────────────────────────────────
+    if args.reinit_spca:
+        import torch.nn as _nn
+        n_reset = 0
+        # 通过 PEFT 包装拿到底层 LISA
+        unwrapped = model_engine.module
+        for name, m in unwrapped.named_modules():
+            if name.endswith("spectral_attn") and hasattr(m, "mlp"):
+                for sub in m.mlp.modules():
+                    if isinstance(sub, _nn.Linear):
+                        _nn.init.xavier_uniform_(sub.weight, gain=1.0)
+                        _nn.init.constant_(sub.bias, 0.0)
+                        n_reset += 1
+        if args.local_rank == 0:
+            print(f"★ 已重置 {n_reset} 个 SPCA Linear 层（xavier_uniform, gain=1.0, bias=0）")
 
     if val_dataset is not None:
         val_sampler = torch.utils.data.distributed.DistributedSampler(val_dataset, shuffle=False, drop_last=False)
