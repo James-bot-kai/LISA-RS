@@ -282,7 +282,7 @@ def predict(model, item, tokenizer, n_channels=4, vis_prefix=None):
         mask = pred_masks[0].float().cpu().numpy()
         if mask.ndim == 3:
             mask = mask[0]
-        return (mask > 0.5).astype(np.uint8)
+        return (mask > 0).astype(np.uint8)
     return None
 
 
@@ -614,7 +614,7 @@ def visualize_attention_heatmap(dataset, tokenizer, out_dir):
             pred_mask = None
             if pred_masks and len(pred_masks) > 0:
                 m = pred_masks[0].float().cpu().numpy()
-                pred_mask = (m[0] if m.ndim == 3 else m) > 0.5
+                pred_mask = (m[0] if m.ndim == 3 else m) > 0
 
             _draw_heatmap_panel(
                 rgb=rgb, nir=nir,

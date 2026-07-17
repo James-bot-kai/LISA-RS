@@ -10,13 +10,12 @@ LISA_4C 测试集推理 + 高质量分割可视化脚本
 4. 计算完整指标：mIoU / mAcc / mF1 / per-class IoU
 5. 按类别组织输出目录，方便论文选图
 
-用法：
-    cd /root/autodl-tmp/LISA_4C_Adapter/utils/LISA_4C
-    python test_set_inference.py \
-        --test_json /root/autodl-tmp/data/SegImage_Output/test.json \
-        --test_base_dir /root/autodl-tmp/data/SegImage_Output/ \
-        --ckpt_path /root/autodl-tmp/runs/xxx/ckpt_model/global_stepxxx/mp_rank_00_model_states.pt \
-        --out_dir /root/autodl-tmp/test_results \
+用法（从仓库根目录）：
+    python scripts/evaluate.py \
+        --test_json data/potsdam/test.json \
+        --test_base_dir data/potsdam \
+        --ckpt_path runs/experiment/best_model/global_step1/mp_rank_00_model_states.pt \
+        --out_dir outputs/test_results \
         --target_classes "tree,building,low vegetation,impervious surface,car"
 
 Author: LISA_4C Project
@@ -24,9 +23,9 @@ Author: LISA_4C Project
 
 import argparse
 import csv
+import importlib
 import json
 import os
-import sys
 import time
 from collections import defaultdict
 
@@ -38,15 +37,25 @@ import transformers
 from peft import LoraConfig, get_peft_model
 from tqdm import tqdm
 
-# ── 路径设置 ────────────────────────────────────────────
-_HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
-
-from Npy4CJsonDataset import JsonPotsdamReasoningDataset
-from model.LISA_4C import LISAForCausalLM
 from model.llava import conversation as conversation_lib
 from model.llava.mm_utils import tokenizer_image_token
+from utils.LISA_4C.checkpointing import resolve_model_state_path
+from utils.LISA_4C.metrics import (
+    compute_binary_metrics,
+    mask_from_logits,
+    merge_counts,
+    metrics_from_counts,
+)
+from utils.LISA_4C.model_registry import get_model_variant, model_variant_choices
+from utils.LISA_4C.Npy4CJsonDataset import JsonPotsdamReasoningDataset
+from utils.LISA_4C.defaults import (
+    DEFAULT_BASE_MODEL,
+    DEFAULT_OUTPUT_DIR,
+    DEFAULT_SAM_CHECKPOINT,
+    DEFAULT_VISION_TOWER,
+    add_bool_argument,
+    parse_rgb_indices,
+)
 from utils.utils import DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN
 
 # Potsdam 类别映射
@@ -86,29 +95,45 @@ def build_tokenizer(base_version, model_max_length=512):
     return tok
 
 
-def load_model(base_version, vision_tower, sam_weight, ckpt_path, tokenizer, device="cuda"):
+def load_model(
+    model_type, base_version, vision_tower, sam_weight, ckpt_path, tokenizer,
+    device="cuda", precision="bf16", out_dim=256, lora_r=8,
+    lora_alpha=16, lora_dropout=0.05, lora_target_modules=("q_proj", "v_proj"),
+):
     """
-    加载 LISA_4C 模型并载入训练好的 checkpoint。
+    加载指定 LISA/LISA-RS 变体并载入训练好的 checkpoint。
 
     兼容：
     - DeepSpeed 原生 mp_rank_00_model_states.pt（推荐）
     - 标准 pytorch_model.bin
     """
-    print(f"=> 加载基础模型: {base_version}")
+    variant = get_model_variant(model_type)
+    module = importlib.import_module(variant.module)
+    model_class = getattr(module, variant.class_name)
+    print(
+        f"=> 加载基础模型: {base_version} "
+        f"(type={model_type}, class={variant.module}.{variant.class_name})"
+    )
     seg_token_idx = tokenizer("[SEG]", add_special_tokens=False).input_ids[0]
     model_args = dict(
         train_mask_decoder=True,
-        out_dim=256,
+        out_dim=out_dim,
         seg_token_idx=seg_token_idx,
         vision_pretrained=sam_weight,
         vision_tower=vision_tower,
         use_mm_start_end=True,
-        sam_in_channels=4,
     )
+    if variant.sam_in_channels is not None:
+        model_args["sam_in_channels"] = variant.sam_in_channels
 
-    model = LISAForCausalLM.from_pretrained(
+    dtype = {
+        "bf16": torch.bfloat16,
+        "fp16": torch.float16,
+        "fp32": torch.float32,
+    }[precision]
+    model = model_class.from_pretrained(
         base_version,
-        torch_dtype=torch.bfloat16,
+        torch_dtype=dtype,
         low_cpu_mem_usage=True,
         **model_args,
     )
@@ -121,15 +146,16 @@ def load_model(base_version, vision_tower, sam_weight, ckpt_path, tokenizer, dev
     model.get_model().initialize_lisa_modules(model.get_model().config)
 
     # LoRA 配置（与训练时一致）
-    lora_cfg = LoraConfig(
-        r=8,
-        lora_alpha=16,
-        target_modules=["q_proj", "v_proj"],
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-    )
-    model = get_peft_model(model, lora_cfg)
+    if lora_r > 0:
+        lora_cfg = LoraConfig(
+            r=lora_r,
+            lora_alpha=lora_alpha,
+            target_modules=list(lora_target_modules),
+            lora_dropout=lora_dropout,
+            bias="none",
+            task_type="CAUSAL_LM",
+        )
+        model = get_peft_model(model, lora_cfg)
     model.resize_token_embeddings(len(tokenizer))
 
     # ── 加载 checkpoint ──────────────────────────────────
@@ -143,13 +169,15 @@ def load_model(base_version, vision_tower, sam_weight, ckpt_path, tokenizer, dev
         k.startswith(("base_model", "model.")) for k in state.keys()
     ):
         state = state["model"]
+    if not isinstance(state, dict):
+        raise TypeError(f"checkpoint must contain a state dictionary, got {type(state).__name__}")
 
     # ── 自动对齐 PEFT 包装前缀 ──────────────────────────
     model_keys = set(model.state_dict().keys())
     ckpt_keys = list(state.keys())
 
-    # 用 SPCA 探针 key 检测前缀差异
-    probe_substr = "side_network.spectral_attn.mlp.0.weight"
+    # 用所有变体共有的文本投影 key 检测前缀差异
+    probe_substr = "text_hidden_fcs.0.0.weight"
     model_probe = [k for k in model_keys if probe_substr in k]
     ckpt_probe = [k for k in ckpt_keys if probe_substr in k]
 
@@ -164,29 +192,40 @@ def load_model(base_version, vision_tower, sam_weight, ckpt_path, tokenizer, dev
             print(f"   ⚠ 前缀不一致 → 从所有 ckpt key 去除前缀: '{prefix}'")
             state = {k[len(prefix):] if k.startswith(prefix) else k: v for k, v in state.items()}
 
+    matched_keys = model_keys.intersection(state)
+    matched_probe = [key for key in matched_keys if probe_substr in key]
+    if not matched_probe:
+        raise RuntimeError(
+            f"checkpoint does not contain a compatible {model_type} text projection weight"
+        )
+    print(f"   matched checkpoint tensors: {len(matched_keys)}/{len(model_keys)}")
+
     missing, unexpected = model.load_state_dict(state, strict=False)
     print(f"   load_state_dict: missing={len(missing)}, unexpected={len(unexpected)}")
 
     # ── 验证 SPCA 是否被正确加载 ─────────────────────────
-    try:
-        # 通过 PEFT 包装拿到 image_encoder
-        base_model = model.base_model.model
-        spca = base_model.model.visual_model.image_encoder.side_network.spectral_attn
-        w0 = spca.mlp[0].weight.detach().float().cpu()
-        b0 = spca.mlp[0].bias.detach().float().cpu()
-        print(f"   ★ SPCA mlp[0] weight abs.mean={w0.abs().mean().item():.5f}  std={w0.std().item():.5f}")
-        print(f"   ★ SPCA mlp[0] bias   abs.mean={b0.abs().mean().item():.5f}")
-        if w0.abs().mean().item() < 1e-3:
-            print(f"   ⚠ WARNING: SPCA 权重接近零，checkpoint 可能加载不完整！")
-    except Exception as e:
-        print(f"   ⚠ 无法验证 SPCA 权重: {e}")
+    if variant.has_spca:
+        try:
+            # 通过 PEFT 包装拿到 image_encoder
+            base_model = model.base_model.model if lora_r > 0 else model
+            spca = base_model.model.visual_model.image_encoder.side_network.spectral_attn
+            w0 = spca.mlp[0].weight.detach().float().cpu()
+            b0 = spca.mlp[0].bias.detach().float().cpu()
+            print(f"   ★ SPCA mlp[0] weight abs.mean={w0.abs().mean().item():.5f}  std={w0.std().item():.5f}")
+            print(f"   ★ SPCA mlp[0] bias   abs.mean={b0.abs().mean().item():.5f}")
+            if w0.abs().mean().item() < 1e-3:
+                print(f"   ⚠ WARNING: SPCA 权重接近零，checkpoint 可能加载不完整！")
+        except Exception as e:
+            print(f"   ⚠ 无法验证 SPCA 权重: {e}")
 
-    model = model.to(device).bfloat16().eval()
+    model = model.to(device=device, dtype=dtype).eval()
     print(f"   ✅ 模型加载完成，参数量: {sum(p.numel() for p in model.parameters()) / 1e9:.2f}B")
     return model
 
 
-def prepare_inference_input(item, tokenizer):
+def prepare_inference_input(
+    item, tokenizer, sam_channels=4, device="cuda", dtype=torch.bfloat16,
+):
     """
     将 dataset __getitem__ 的输出组装为推理输入。
     """
@@ -199,9 +238,9 @@ def prepare_inference_input(item, tokenizer):
     parts = conv_text.split(conv.roles[1] + ": ")
     prompt = parts[0] + conv.roles[1] + ": "
 
-    input_ids = tokenizer_image_token(prompt, tokenizer, return_tensors="pt").unsqueeze(0).cuda()
-    images = item[1].unsqueeze(0).bfloat16().cuda()
-    images_clip = item[2].unsqueeze(0).bfloat16().cuda()
+    input_ids = tokenizer_image_token(prompt, tokenizer, return_tensors="pt").unsqueeze(0).to(device)
+    images = item[1][:sam_channels].unsqueeze(0).to(device=device, dtype=dtype)
+    images_clip = item[2].unsqueeze(0).to(device=device, dtype=dtype)
     resize_list = [item[6]]
     original_size_list = [item[5].shape]
 
@@ -209,10 +248,14 @@ def prepare_inference_input(item, tokenizer):
 
 
 @torch.no_grad()
-def run_inference(model, item, tokenizer):
+def run_inference(
+    model, item, tokenizer, sam_channels=4, device="cuda", dtype=torch.bfloat16,
+):
     """对单张图片执行推理，返回预测 mask (numpy uint8)。"""
     images, images_clip, input_ids, resize_list, orig_size_list, prompt = \
-        prepare_inference_input(item, tokenizer)
+        prepare_inference_input(
+            item, tokenizer, sam_channels=sam_channels, device=device, dtype=dtype
+        )
 
     _, pred_masks = model.evaluate(
         images_clip=images_clip,
@@ -222,29 +265,30 @@ def run_inference(model, item, tokenizer):
         original_size_list=orig_size_list,
         max_new_tokens=32,
         tokenizer=tokenizer,
-        vis_save_path=None,
     )
 
     if pred_masks and len(pred_masks) > 0:
         m = pred_masks[0].float().cpu().numpy()
         if m.ndim == 3:
             m = m[0]
-        return (m > 0.5).astype(np.uint8)
+        return mask_from_logits(m).astype(np.uint8)
     return None
 
 
-def extract_rgb_nir(item):
-    """
-    从数据集的 SAM tensor 中提取反归一化后的 RGB 和 NIR。
-    返回: rgb [H, W, 3] uint8,  nir [H, W] float32
-    """
-    sam_mean = torch.tensor([0.485, 0.456, 0.406, 0.449]).view(4, 1, 1)
-    sam_std = torch.tensor([0.229, 0.224, 0.225, 0.226]).view(4, 1, 1)
-    img = item[1].float().cpu()
-    img = img * sam_std + sam_mean
-    img = img.clamp(0, 1)
-    rgb = (img[:3].permute(1, 2, 0).numpy() * 255).astype(np.uint8)
-    nir = img[3].numpy()
+def extract_rgb_nir(item, rgb_indices=(0, 1, 2)):
+    """Load the unpadded RGB/NIR source used by a dataset item."""
+
+    image = np.load(item[0])
+    if image.ndim == 3 and image.shape[0] == 4 and image.shape[-1] != 4:
+        image = image.transpose(1, 2, 0)
+    image = image.astype(np.float32)
+    if image.size and image.max() > 1.0:
+        image /= 255.0
+    image = np.clip(image, 0.0, 1.0)
+    rgb_indices = parse_rgb_indices(rgb_indices)
+    auxiliary_index = next(index for index in range(4) if index not in rgb_indices)
+    rgb = (image[:, :, list(rgb_indices)] * 255).astype(np.uint8)
+    nir = image[:, :, auxiliary_index]
     return rgb, nir
 
 
@@ -291,23 +335,10 @@ def compute_metrics(pred_bin: np.ndarray, gt_bin: np.ndarray) -> dict:
     Returns:
         dict: tp, fp, fn, tn, iou, precision, recall, f1, pixel_acc
     """
-    tp = int(np.logical_and(pred_bin, gt_bin).sum())
-    fp = int(np.logical_and(pred_bin, np.logical_not(gt_bin)).sum())
-    fn = int(np.logical_and(np.logical_not(pred_bin), gt_bin).sum())
-    tn = int(np.logical_and(np.logical_not(pred_bin), np.logical_not(gt_bin)).sum())
-
-    union = tp + fp + fn
-    iou = tp / (union + 1e-6)
-    precision = tp / (tp + fp + 1e-6)
-    recall = tp / (tp + fn + 1e-6)
-    f1 = 2 * precision * recall / (precision + recall + 1e-6)
-    pixel_acc = (tp + tn) / (tp + fp + fn + tn + 1e-6)
-
-    return {
-        "tp": tp, "fp": fp, "fn": fn, "tn": tn,
-        "iou": iou, "precision": precision, "recall": recall,
-        "f1": f1, "pixel_acc": pixel_acc,
-    }
+    metrics = compute_binary_metrics(pred_bin, gt_bin)
+    # Backwards-compatible alias used by older result JSON consumers.
+    metrics["pixel_acc"] = metrics["pixel_accuracy"]
+    return metrics
 
 
 RED = (255, 0, 0)  # 统一红色掩模
@@ -320,17 +351,18 @@ def imwrite_compressed(path, img):
     cv2.imwrite(path, img, JPEG_QUALITY)
 
 
-def save_overlay_image(rgb, pred_mask, gt_mask, cls_name, save_path, img_name=""):
+def save_overlay_image(rgb, pred_mask, gt_mask, cls_name, save_path, img_name="", metrics=None):
     """
     保存对比图：左侧 GT（红） | 右侧 预测（红），统一红色掩模。
     """
     gt_overlay = create_overlay(rgb, gt_mask, color=RED, alpha=0.55)
     pred_overlay = create_overlay(rgb, pred_mask, color=RED, alpha=0.55)
 
-    metrics = compute_metrics(
-        pred_mask.astype(bool) if pred_mask is not None else np.zeros_like(gt_mask, dtype=bool),
-        gt_mask.astype(bool),
-    )
+    if metrics is None:
+        metrics = compute_metrics(
+            pred_mask.astype(bool) if pred_mask is not None else np.zeros_like(gt_mask, dtype=bool),
+            gt_mask.astype(bool),
+        )
     iou = metrics["iou"]
 
     h, w = rgb.shape[:2]
@@ -424,9 +456,27 @@ def save_aligned_image(rgb, pred_mask, instruction, cls_name, save_path):
 def main():
     parser = argparse.ArgumentParser(description="LISA_4C 测试集推理 + 可视化")
     # ── 模型路径 ──
-    parser.add_argument("--base_version", default="/root/autodl-tmp/LISA/weight/LISA-7B-v1")
-    parser.add_argument("--vision_tower", default="/root/autodl-tmp/LISA/weight/openai/clip-vit-large-patch14-336")
-    parser.add_argument("--sam_weight", default="/root/autodl-tmp/LISA/weight/sam_vit_h_4b8939.pth")
+    parser.add_argument("--base_version", default=DEFAULT_BASE_MODEL)
+    parser.add_argument(
+        "--model_type",
+        default="full",
+        choices=model_variant_choices(),
+        help="model architecture; accepts the same public variant names as training",
+    )
+    parser.add_argument("--vision_tower", default=DEFAULT_VISION_TOWER)
+    parser.add_argument("--sam_weight", default=DEFAULT_SAM_CHECKPOINT)
+    parser.add_argument("--rgb_indices", default=(0, 1, 2), type=parse_rgb_indices,
+                        help="source NPY channels used as RGB")
+    parser.add_argument("--device", default="cuda", help="PyTorch device, e.g. cuda or cuda:1")
+    parser.add_argument("--precision", default="bf16", choices=["bf16", "fp16", "fp32"])
+    parser.add_argument("--model_max_length", default=512, type=int)
+    parser.add_argument("--image_size", default=1024, type=int)
+    parser.add_argument("--clip_image_size", default=336, type=int)
+    parser.add_argument("--out_dim", default=256, type=int)
+    parser.add_argument("--lora_r", default=8, type=int)
+    parser.add_argument("--lora_alpha", default=16, type=int)
+    parser.add_argument("--lora_dropout", default=0.05, type=float)
+    parser.add_argument("--lora_target_modules", default="q_proj,v_proj")
     parser.add_argument("--ckpt_path", required=True,
                         help="训练好的 checkpoint 路径 (mp_rank_00_model_states.pt 或 pytorch_model.bin)")
 
@@ -435,29 +485,35 @@ def main():
     parser.add_argument("--test_base_dir", required=True, help="测试集图片根目录")
 
     # ── 输出 ──
-    parser.add_argument("--out_dir", default="/root/autodl-tmp/test_results", help="输出根目录")
-    parser.add_argument("--model_name", default="Spectral-LISA", help="模型名称，用于输出子目录")
+    parser.add_argument("--out_dir", default=os.path.join(DEFAULT_OUTPUT_DIR, "test_results"), help="输出根目录")
+    parser.add_argument("--model_name", default=None, help="模型名称，用于输出子目录")
 
     # ── 推理控制 ──
     parser.add_argument("--target_classes", default="low vegetation,tree,building,impervious surface,car",
                         help="要推理的目标类别，逗号分隔")
     parser.add_argument("--max_per_class", default=0, type=int,
                         help="每个类别最多推理多少张（0=全部）")
-    parser.add_argument("--batch_size", default=1, type=int, help="批量大小（当前仅支持 1）")
+    parser.add_argument("--batch_size", default=1, type=int, choices=[1],
+                        help="batch size (the generation path currently supports 1)")
 
     # ── 可视化选项 ──
-    parser.add_argument("--save_overlay", action="store_true", default=True,
-                        help="保存半透明叠加图")
-    parser.add_argument("--save_comparison", action="store_true", default=True,
-                        help="保存 GT vs Pred 对比图")
+    add_bool_argument(parser, "save_overlay", default=True, help="save transparent overlays")
+    add_bool_argument(parser, "save_comparison", default=True, help="save GT/prediction comparisons")
     parser.add_argument("--save_binary", action="store_true", default=False,
                         help="保存二值 mask")
     parser.add_argument("--save_rgb_nir", action="store_true", default=False,
                         help="保存 RGB 和 NIR 原图（调试用）")
 
     args = parser.parse_args()
+    args.ckpt_path = resolve_model_state_path(args.ckpt_path)
+    variant = get_model_variant(args.model_type)
+    if args.model_name is None:
+        args.model_name = variant.display_name
 
     target_classes = [c.strip() for c in args.target_classes.split(",")]
+    unknown_classes = sorted(set(target_classes) - set(POTSDAM_CLASSES))
+    if unknown_classes:
+        parser.error(f"unsupported --target_classes values: {unknown_classes}")
 
     # ── 输出目录结构 ──────────────────────────────────────
     out_root = os.path.join(args.out_dir, args.model_name)
@@ -486,11 +542,23 @@ def main():
     print("=" * 70)
 
     # ── 1. 初始化 ─────────────────────────────────────────
-    tokenizer = build_tokenizer(args.base_version)
-    model = load_model(
-        args.base_version, args.vision_tower, args.sam_weight,
-        args.ckpt_path, tokenizer,
+    tokenizer = build_tokenizer(args.base_version, args.model_max_length)
+    lora_target_modules = tuple(
+        module.strip() for module in args.lora_target_modules.split(",") if module.strip()
     )
+    if args.lora_r > 0 and not lora_target_modules:
+        parser.error("--lora_target_modules must not be empty when --lora_r is positive")
+    model = load_model(
+        args.model_type, args.base_version, args.vision_tower, args.sam_weight,
+        args.ckpt_path, tokenizer, args.device, args.precision,
+        args.out_dim, args.lora_r, args.lora_alpha, args.lora_dropout,
+        lora_target_modules,
+    )
+    inference_dtype = {
+        "bf16": torch.bfloat16,
+        "fp16": torch.float16,
+        "fp32": torch.float32,
+    }[args.precision]
 
     # ── 2. 加载测试集 ─────────────────────────────────────
     print(f"\n=> 加载测试集: {args.test_json}")
@@ -499,9 +567,9 @@ def main():
         base_dir=args.test_base_dir,
         tokenizer=tokenizer,
         vision_tower=args.vision_tower,
-        image_size=1024,
-        clip_image_size=336,
-        rgb_indices=[0, 1, 2],
+        image_size=args.image_size,
+        clip_image_size=args.clip_image_size,
+        rgb_indices=args.rgb_indices,
     )
     print(f"   测试集大小: {len(test_dataset)} 样本")
 
@@ -552,7 +620,7 @@ def main():
             img_basename = os.path.splitext(os.path.basename(img_path))[0]
 
             # 提取原图
-            rgb, nir = extract_rgb_nir(item)
+            rgb, nir = extract_rgb_nir(item, args.rgb_indices)
             gt_mask = (item[4][0].numpy() > 0.5).astype(np.uint8)
 
             # 调整 GT mask 到原图尺寸
@@ -565,7 +633,14 @@ def main():
             # ── 推理 ──────────────────────────────────────
             torch.cuda.empty_cache()
             t_start = time.time()
-            pred_mask = run_inference(model, item, tokenizer)
+            pred_mask = run_inference(
+                model,
+                item,
+                tokenizer,
+                sam_channels=variant.sam_channels,
+                device=args.device,
+                dtype=inference_dtype,
+            )
             t_infer = time.time() - t_start
 
             # 调整预测 mask 到原图尺寸
@@ -579,7 +654,19 @@ def main():
                 pred_mask = np.zeros_like(gt_mask)
 
             # ── 计算指标 ──────────────────────────────────
-            metrics = compute_metrics(pred_mask.astype(bool), gt_mask.astype(bool))
+            valid_mask = item[5].numpy() != 255
+            if valid_mask.shape != gt_mask.shape:
+                valid_mask = cv2.resize(
+                    valid_mask.astype(np.uint8),
+                    (gt_mask.shape[1], gt_mask.shape[0]),
+                    interpolation=cv2.INTER_NEAREST,
+                ).astype(bool)
+            metrics = compute_binary_metrics(
+                pred_mask.astype(bool),
+                gt_mask.astype(bool),
+                valid_mask=valid_mask,
+            )
+            metrics["pixel_acc"] = metrics["pixel_accuracy"]
             for k in ["tp", "fp", "fn", "tn"]:
                 class_metrics[cls_name][k] += metrics[k]
             all_ious.append(metrics["iou"])
@@ -615,7 +702,9 @@ def main():
                 cmp_path = os.path.join(
                     comparison_dir, cls_dir_name, f"{safe_name}_comparison.png"
                 )
-                save_overlay_image(rgb, pred_mask, gt_mask, cls_name, cmp_path, img_basename)
+                save_overlay_image(
+                    rgb, pred_mask, gt_mask, cls_name, cmp_path, img_basename, metrics
+                )
 
             # ★ 对齐图：原图 + 指令 + 预测（红色掩模）
             aligned_path = os.path.join(
@@ -681,19 +770,10 @@ def main():
     per_class_results = {}
     for cls_name in target_classes:
         cm = class_metrics.get(cls_name)
-        if cm is None or cm["tp"] + cm["fp"] + cm["fn"] == 0:
+        if cm is None:
             per_class_results[cls_name] = {"iou": 0, "f1": 0, "precision": 0, "recall": 0}
             continue
-
-        tp, fp, fn, tn = cm["tp"], cm["fp"], cm["fn"], cm["tn"]
-        iou = tp / (tp + fp + fn + 1e-6)
-        precision = tp / (tp + fp + 1e-6)
-        recall = tp / (tp + fn + 1e-6)
-        f1 = 2 * precision * recall / (precision + recall + 1e-6)
-        per_class_results[cls_name] = {
-            "iou": iou, "f1": f1, "precision": precision, "recall": recall,
-            "tp": tp, "fp": fp, "fn": fn, "tn": tn,
-        }
+        per_class_results[cls_name] = metrics_from_counts(cm)
 
     # 打印表格
     print(f"\n  {'Class':<25} {'IoU':>8} {'Acc/Recall':>11} {'Precision':>11} {'F1':>8}")
@@ -703,7 +783,13 @@ def main():
         print(f"  {cls_name:<25} {r['iou']:>8.4f} {r['recall']:>11.4f} {r['precision']:>11.4f} {r['f1']:>8.4f}")
 
     # 均值
-    valid_results = [r for r in per_class_results.values() if r["iou"] > 0]
+    # A class with ground truth but no true-positive prediction is a valid
+    # zero-IoU result and must remain in macro averages.
+    valid_results = [
+        per_class_results[class_name]
+        for class_name in target_classes
+        if class_name in class_metrics
+    ]
     if valid_results:
         miou = np.mean([r["iou"] for r in valid_results])
         macc = np.mean([r["recall"] for r in valid_results])
@@ -713,10 +799,7 @@ def main():
         miou = macc = mf1 = mprec = 0.0
 
     # 全局 cIoU
-    total_tp = sum(cm["tp"] for cm in class_metrics.values())
-    total_fp = sum(cm["fp"] for cm in class_metrics.values())
-    total_fn = sum(cm["fn"] for cm in class_metrics.values())
-    ciou = total_tp / (total_tp + total_fp + total_fn + 1e-6)
+    ciou = metrics_from_counts(merge_counts(class_metrics.values()))["iou"]
     giou = np.mean(all_ious) if all_ious else 0.0
 
     print("  " + "-" * 65)

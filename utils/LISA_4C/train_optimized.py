@@ -1,38 +1,16 @@
-"""
-LISA_4C 优化续训脚本 —— 从最佳 checkpoint 继续训练，追求最高 mIoU
-=================================================================
+"""Experimental LISA-RS fine-tuning recipe.
 
-相比 train_spca.py 的改进：
+This entry point extends ``train_spca.py`` with separate SPCA learning rates,
+EMA validation weights, label smoothing, and synchronized flips.  It uses
+DeepSpeed's linear warmup/decay scheduler.  The paper's canonical recipe is
+``train_spca.py``; use this script only when reproducing the optimization
+experiment.
 
-1. ★ Cosine Annealing 学习率调度（替代线性 warmup+decay）
-2. ★ SPCA 高 LR 独立训练（--spca_lr_mul 10.0 默认开启）
-3. ★ EMA 模型权重（通常提升 0.5~2% mIoU）
-4. ★ Label Smoothing（减少过拟合）
-5. ★ 数据增强：随机水平/垂直翻转（遥感适配）
-6. ★ 梯度监控增强（SPCA / SSN / Fusion 各模块独立追踪）
-
-用法：
-    cd /root/autodl-tmp/LISA_4C_Adapter/utils/LISA_4C
-    deepspeed --master_port=24999 train_optimized.py \
-        --train_json /root/autodl-tmp/data/SegImage_Output_3/step2_dataset_qwen_single_turn.json \
-        --val_json /root/autodl-tmp/data/SegImage_Output/step2_dataset_qwen_single_turn.json \
-        --dataset_base_dir /root/autodl-tmp/data/SegImage_Output_3/ \
-        --val_dataset_base_dir /root/autodl-tmp/data/SegImage_Output/ \
-        --resume /root/autodl-tmp/runs/abl-full-spca-finetune/ckpt_model \
-        --exp_name lisa-final-optimized \
-        --epochs 80 \
-        --lr 1e-5 \
-        --spca_lr_mul 10.0 \
-        --warmup_epochs 5 \
-        --label_smoothing 0.05 \
-        --use_ema
-
-Author: LISA_4C Project
+Use ``python scripts/train.py --variant optimized --help`` for arguments.
 """
 
 import argparse
 import os
-import shutil
 import sys
 import time
 from copy import deepcopy
@@ -49,25 +27,31 @@ from torch.utils.tensorboard import SummaryWriter
 import torch.utils.data
 import torch.utils.data.distributed
 
-# ── 导入 ────────────────────────────────────────────────
-try:
-    from Npy4CJsonDataset import JsonPotsdamReasoningDataset
-except ImportError:
-    print("Error: Could not import JsonPotsdamReasoningDataset.")
-    exit()
-
 from model.LISA_4C import LISAForCausalLM
 from model.llava import conversation as conversation_lib
 from utils.utils import (
     DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN,
     AverageMeter, ProgressMeter, Summary, dict_to_cuda,
 )
+from utils.LISA_4C.distributed import DistributedEvalSampler
+from utils.LISA_4C.checkpointing import (
+    is_primary,
+    latest_model_state_path,
+    save_deepspeed_checkpoint,
+)
+from utils.LISA_4C.Npy4CJsonDataset import JsonPotsdamReasoningDataset
+from utils.LISA_4C.reproducibility import save_run_config, seed_everything
+from utils.LISA_4C.defaults import (
+    DEFAULT_BASE_MODEL,
+    DEFAULT_OUTPUT_DIR,
+    DEFAULT_RUN_DIR,
+    DEFAULT_SAM_CHECKPOINT,
+    DEFAULT_VISION_TOWER,
+    add_bool_argument,
+    parse_rgb_indices,
+)
 
-# 统一评估模块
-_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-if _THIS_DIR not in sys.path:
-    sys.path.insert(0, _THIS_DIR)
-from _spca_eval import enhanced_validate as _enhanced_validate
+from utils.LISA_4C._spca_eval import enhanced_validate as _enhanced_validate
 
 IGNORE_INDEX = -100
 IMAGE_TOKEN_INDEX = -200
@@ -77,7 +61,7 @@ IMAGE_TOKEN_INDEX = -200
 # 数据增强（遥感专用）
 # ====================================================================
 
-def apply_augmentation(images_sam, images_clip, masks_list):
+def apply_augmentation(images_sam, images_clip, masks_list, resize_list):
     """
     对 batch 数据做随机翻转增强。
     - 水平翻转 50%
@@ -85,19 +69,29 @@ def apply_augmentation(images_sam, images_clip, masks_list):
 
     对所有输入（SAM图、CLIP图、Mask）同步应用相同的翻转。
     """
-    B = images_sam.shape[0]
-    for i in range(B):
+    batch_size = images_sam.shape[0]
+    for i in range(batch_size):
+        valid_height, valid_width = resize_list[i]
+        sam_content = images_sam[i, :, :valid_height, :valid_width]
+
         # 水平翻转
         if torch.rand(1).item() < 0.5:
-            images_sam[i] = torch.flip(images_sam[i], dims=[2])       # H 维度
-            images_clip[i] = torch.flip(images_clip[i], dims=[2])
+            # Flip only the unpadded SAM content so padding stays bottom/right,
+            # matching the resize metadata used by SAM postprocessing.
+            images_sam[i, :, :valid_height, :valid_width] = torch.flip(
+                sam_content, dims=[2]
+            )
+            sam_content = images_sam[i, :, :valid_height, :valid_width]
+            images_clip[i] = torch.flip(images_clip[i], dims=[2])  # width
             if isinstance(masks_list[i], torch.Tensor):
                 masks_list[i] = torch.flip(masks_list[i], dims=[2])
 
         # 垂直翻转
         if torch.rand(1).item() < 0.3:
-            images_sam[i] = torch.flip(images_sam[i], dims=[1])       # W 维度
-            images_clip[i] = torch.flip(images_clip[i], dims=[1])
+            images_sam[i, :, :valid_height, :valid_width] = torch.flip(
+                sam_content, dims=[1]
+            )
+            images_clip[i] = torch.flip(images_clip[i], dims=[1])  # height
             if isinstance(masks_list[i], torch.Tensor):
                 masks_list[i] = torch.flip(masks_list[i], dims=[1])
 
@@ -157,14 +151,16 @@ class ModelEMA:
 def parse_args(args):
     parser = argparse.ArgumentParser(description="LISA_4C Optimized Fine-tuning")
     parser.add_argument("--local_rank", default=0, type=int)
-    parser.add_argument("--version", default="/root/autodl-tmp/LISA/weight/LISA-7B-v1")
-    parser.add_argument("--vis_save_path", default="/root/autodl-tmp/vis_output_optimized", type=str)
+    parser.add_argument("--version", default=DEFAULT_BASE_MODEL)
+    parser.add_argument("--vis_save_path", default=os.path.join(DEFAULT_OUTPUT_DIR, "optimized"), type=str)
     parser.add_argument("--precision", default="bf16", type=str, choices=["fp32", "bf16", "fp16"])
     parser.add_argument("--image_size", default=1024, type=int)
     parser.add_argument("--clip_image_size", default=336, type=int)
     parser.add_argument("--model_max_length", default=512, type=int)
     parser.add_argument("--lora_r", default=8, type=int)
-    parser.add_argument("--vision-tower", default="/root/autodl-tmp/LISA/weight/openai/clip-vit-large-patch14-336", type=str)
+    parser.add_argument("--vision-tower", default=DEFAULT_VISION_TOWER, type=str)
+    parser.add_argument("--rgb_indices", default=(0, 1, 2), type=parse_rgb_indices,
+                        help="source NPY channels used as RGB")
 
     # ── 数据集 ──
     parser.add_argument("--train_json", required=True, help="训练集 JSON 路径")
@@ -174,7 +170,7 @@ def parse_args(args):
     parser.add_argument("--sam_in_channels", default=4, type=int)
 
     # ── 训练配置 ──
-    parser.add_argument("--log_base_dir", default="/root/autodl-tmp/runs", type=str)
+    parser.add_argument("--log_base_dir", default=DEFAULT_RUN_DIR, type=str)
     parser.add_argument("--exp_name", default="lisa-optimized", type=str)
     parser.add_argument("--epochs", default=80, type=int, help="续训的总 epoch 数")
     parser.add_argument("--steps_per_epoch", default=100, type=int)
@@ -188,10 +184,8 @@ def parse_args(args):
                         help="基础学习率（续训建议 1e-5，比从头训练 3e-5 低）")
     parser.add_argument("--spca_lr_mul", default=10.0, type=float,
                         help="SPCA 学习率倍率（10.0 表示 10× base LR）")
-    parser.add_argument("--min_lr", default=1e-7, type=float,
-                        help="Cosine annealing 的最小学习率")
     parser.add_argument("--warmup_epochs", default=5, type=int,
-                        help="warmup epoch 数（CosineWithWarmup 专用）")
+                        help="linear warmup epoch 数")
     parser.add_argument("--weight_decay", default=0.01, type=float,
                         help="AdamW weight decay（仅对非 SPCA 参数）")
     parser.add_argument("--beta1", default=0.9, type=float)
@@ -210,32 +204,31 @@ def parse_args(args):
     parser.add_argument("--lora_target_modules", default="q_proj,v_proj", type=str)
 
     # ── Checkpoint ──
-    parser.add_argument("--vision_pretrained", default="/root/autodl-tmp/LISA/weight/sam_vit_h_4b8939.pth", type=str)
+    parser.add_argument("--vision_pretrained", default=DEFAULT_SAM_CHECKPOINT, type=str)
     parser.add_argument("--out_dim", default=256, type=int)
     parser.add_argument("--resume", default="", type=str, help="续训起点 checkpoint 目录")
-    parser.add_argument("--auto_resume", action="store_true", default=True)
+    add_bool_argument(parser, "auto_resume", default=True,
+                      help="automatically resume from log_dir/exp_name/ckpt_model")
     parser.add_argument("--reinit_spca", action="store_true", default=False,
                         help="加载 ckpt 后重置 SPCA 为 xavier 初始化")
 
     # ── EMA ──
-    parser.add_argument("--use_ema", action="store_true", default=True,
-                        help="启用 EMA 模型权重（推荐）")
+    add_bool_argument(parser, "use_ema", default=True, help="use EMA weights for validation")
     parser.add_argument("--ema_decay", default=0.999, type=float,
                         help="EMA decay rate")
 
     # ── 验证 & 保存 ──
     parser.add_argument("--val_every", default=1, type=int,
                         help="每 N 个 epoch 验证一次")
-    parser.add_argument("--save_top_k", default=3, type=int,
-                        help="保留 best K 个 checkpoint")
-
     # ── 其他 ──
     parser.add_argument("--no_eval", action="store_true", default=False)
     parser.add_argument("--eval_only", action="store_true", default=False)
     parser.add_argument("--print_freq", default=1, type=int)
-    parser.add_argument("--train_mask_decoder", action="store_true", default=True)
-    parser.add_argument("--use_mm_start_end", action="store_true", default=True)
+    add_bool_argument(parser, "train_mask_decoder", default=True, help="train the SAM mask decoder")
+    add_bool_argument(parser, "use_mm_start_end", default=True, help="use multimodal start/end tokens")
     parser.add_argument("--conv_type", default="llava_v1", type=str)
+    parser.add_argument("--seed", default=42, type=int)
+    parser.add_argument("--deterministic", action="store_true")
 
     return parser.parse_args(args)
 
@@ -351,12 +344,20 @@ def custom_collate_fn(batch, tokenizer=None, conv_type="llava_v1", use_mm_start_
 
 def main(args):
     args = parse_args(args)
+    if args.no_eval and args.eval_only:
+        raise ValueError("--no_eval and --eval_only are mutually exclusive")
+    seed_everything(args.seed, int(os.environ.get("RANK", "0")), args.deterministic)
 
     args.log_dir = os.path.join(args.log_base_dir, args.exp_name)
+    if args.auto_resume and not args.resume:
+        resume_dir = os.path.join(args.log_dir, "ckpt_model")
+        if os.path.exists(resume_dir):
+            args.resume = resume_dir
     args.log_txt_path = os.path.join(args.log_dir, "training_log.txt")
 
-    if args.local_rank == 0:
+    if is_primary():
         os.makedirs(args.log_dir, exist_ok=True)
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
         writer = SummaryWriter(args.log_dir)
         with open(args.log_txt_path, "a") as f:
             f.write(f"\n========== Optimized Fine-tuning: {args.exp_name} ==========\n")
@@ -406,7 +407,7 @@ def main(args):
 
     model.get_model().initialize_vision_modules(model.get_model().config)
     vision_tower = model.get_model().get_vision_tower()
-    vision_tower.to(dtype=torch_dtype, device=args.local_rank)
+    vision_tower.to(dtype=torch_dtype, device=torch.device("cuda", args.local_rank))
 
     if not args.eval_only:
         model.get_model().initialize_lisa_modules(model.get_model().config)
@@ -449,25 +450,30 @@ def main(args):
 
     # ── 手动加载 checkpoint（绕开 DeepSpeed 优化器校验）──
     if args.resume:
-        import glob as _glob
-        ckpt_files = sorted(_glob.glob(
-            os.path.join(args.resume, "global_step*", "mp_rank_00_model_states.pt")
-        ))
-        if ckpt_files:
-            ckpt_file = ckpt_files[-1]
-            if args.local_rank == 0:
+        ckpt_file = latest_model_state_path(args.resume)
+        if ckpt_file:
+            args.warm_start_checkpoint = ckpt_file
+            if is_primary():
                 print(f"★ 先移动模型到 GPU 释放 CPU RAM...")
-            model = model.cuda()
-            if args.local_rank == 0:
+            model = model.to(torch.device("cuda", args.local_rank))
+            if is_primary():
                 print(f"★ 手动加载模型权重: {ckpt_file}")
             loaded = torch.load(ckpt_file, map_location="cpu")
             if isinstance(loaded, dict) and "module" in loaded:
                 loaded = loaded["module"]
+            if not isinstance(loaded, dict):
+                raise TypeError("warm-start checkpoint does not contain a state dictionary")
+            matched = set(model.state_dict()).intersection(loaded)
+            if not any("side_network.spectral_attn" in key for key in matched):
+                raise RuntimeError("warm-start checkpoint is incompatible with the LISA-RS model")
             missing, unexpected = model.load_state_dict(loaded, strict=False)
             del loaded
             model = model.cpu()
-            if args.local_rank == 0:
-                print(f"   state_dict 加载完毕: missing={len(missing)}, unexpected={len(unexpected)}")
+            if is_primary():
+                print(
+                    f"   state_dict 加载完毕: matched={len(matched)}, "
+                    f"missing={len(missing)}, unexpected={len(unexpected)}"
+                )
 
             if args.reinit_spca:
                 n_reset = 0
@@ -478,18 +484,18 @@ def main(args):
                                 nn.init.xavier_uniform_(sub.weight, gain=1.0)
                                 nn.init.constant_(sub.bias, 0.0)
                                 n_reset += 1
-                if args.local_rank == 0:
+                if is_primary():
                     print(f"   ★ 已重置 {n_reset} 个 SPCA Linear 层")
 
             # 阻止 DeepSpeed 重复加载
             args.resume = ""
             args.auto_resume = False
         else:
-            if args.local_rank == 0:
+            if is_primary():
                 print(f"⚠ 未找到 mp_rank_00_model_states.pt，回退到 DeepSpeed 加载")
 
     # ── 打印可训练参数 ───────────────────────────────────
-    if args.local_rank == 0:
+    if is_primary():
         trainable_params = [(n, p.numel()) for n, p in model.named_parameters() if p.requires_grad]
         total_trainable = sum(x[1] for x in trainable_params)
         print(f"\n  可训练参数: {total_trainable / 1e6:.2f}M")
@@ -500,19 +506,23 @@ def main(args):
         json_path=args.train_json, base_dir=args.dataset_base_dir,
         tokenizer=tokenizer, vision_tower=args.vision_tower,
         image_size=args.image_size, clip_image_size=args.clip_image_size,
-        rgb_indices=[0, 1, 2],
+        rgb_indices=args.rgb_indices,
     )
 
-    print(f"=> 加载验证集: {args.val_json}")
-    val_dataset = JsonPotsdamReasoningDataset(
-        json_path=args.val_json, base_dir=args.val_dataset_base_dir,
-        tokenizer=tokenizer, vision_tower=args.vision_tower,
-        image_size=args.image_size, clip_image_size=args.clip_image_size,
-        rgb_indices=[0, 1, 2],
-    )
-    print(f"   训练集: {len(train_dataset)}  |  验证集: {len(val_dataset)}")
+    if not args.no_eval:
+        print(f"=> 加载验证集: {args.val_json}")
+        val_dataset = JsonPotsdamReasoningDataset(
+            json_path=args.val_json, base_dir=args.val_dataset_base_dir,
+            tokenizer=tokenizer, vision_tower=args.vision_tower,
+            image_size=args.image_size, clip_image_size=args.clip_image_size,
+            rgb_indices=args.rgb_indices,
+        )
+        print(f"   训练集: {len(train_dataset)}  |  验证集: {len(val_dataset)}")
+    else:
+        val_dataset = None
+        print(f"   训练集: {len(train_dataset)}  |  验证已禁用")
 
-    # ── DeepSpeed 配置（Cosine 调度）────────────────────
+    # ── DeepSpeed 配置（linear warmup + decay）────────────
     total_steps = args.epochs * args.steps_per_epoch
     warmup_steps = args.warmup_epochs * args.steps_per_epoch
 
@@ -565,7 +575,7 @@ def main(args):
                 spca_params.append(p)
             else:
                 other_params.append(p)
-        if args.local_rank == 0:
+        if is_primary():
             print(f"\n★ SPCA 高 LR: spca({len(spca_params)} params) lr={args.lr * args.spca_lr_mul}, "
                   f"other({len(other_params)} params) lr={args.lr}")
         model_params_for_ds = [
@@ -586,9 +596,14 @@ def main(args):
         ),
         config=ds_config,
     )
+    args.distributed = (
+        torch.distributed.is_available()
+        and torch.distributed.is_initialized()
+        and torch.distributed.get_world_size() > 1
+    )
 
     # ── 修正 SPCA scheduler lr ──────────────────────────
-    if args.spca_lr_mul != 1.0 and args.local_rank == 0:
+    if args.spca_lr_mul != 1.0:
         underlying = optimizer.optimizer if hasattr(optimizer, "optimizer") else optimizer
         if len(underlying.param_groups) >= 2:
             spca_target_lr = args.lr * args.spca_lr_mul
@@ -603,11 +618,12 @@ def main(args):
                 while len(scheduler.base_lrs) < 2:
                     scheduler.base_lrs.append(spca_target_lr)
                 scheduler.base_lrs[1] = spca_target_lr
-            print(f"  ✓ SPCA scheduler lr 已修正为 {spca_target_lr}")
+            if is_primary():
+                print(f"  ✓ SPCA scheduler lr 已修正为 {spca_target_lr}")
 
     # ── EMA ──────────────────────────────────────────────
     ema = ModelEMA(model_engine, decay=args.ema_decay) if args.use_ema else None
-    if args.local_rank == 0 and ema is not None:
+    if is_primary() and ema is not None:
         print(f"★ EMA 已启用 (decay={args.ema_decay})")
 
     # ── Auto Resume ──────────────────────────────────────
@@ -615,6 +631,8 @@ def main(args):
         resume_dir = os.path.join(args.log_dir, "ckpt_model")
         if os.path.exists(resume_dir):
             args.resume = resume_dir
+    if is_primary():
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
 
     if args.resume:
         try:
@@ -631,31 +649,35 @@ def main(args):
             args.start_epoch = 0
 
     # ── 验证 DataLoader ──────────────────────────────────
-    val_sampler = torch.utils.data.distributed.DistributedSampler(
-        val_dataset, shuffle=False, drop_last=False,
-    )
-    val_loader = torch.utils.data.DataLoader(
-        val_dataset, batch_size=args.val_batch_size, shuffle=False,
-        num_workers=args.workers, sampler=val_sampler,
-        collate_fn=partial(
-            custom_collate_fn, tokenizer=tokenizer, conv_type=args.conv_type,
-            use_mm_start_end=args.use_mm_start_end, local_rank=args.local_rank,
-        ),
-    )
+    if val_dataset is not None:
+        val_sampler = DistributedEvalSampler(val_dataset)
+        val_loader = torch.utils.data.DataLoader(
+            val_dataset, batch_size=args.val_batch_size, shuffle=False,
+            num_workers=args.workers, sampler=val_sampler,
+            collate_fn=partial(
+                custom_collate_fn, tokenizer=tokenizer, conv_type=args.conv_type,
+                use_mm_start_end=args.use_mm_start_end, local_rank=args.local_rank,
+            ),
+        )
+    else:
+        val_loader = None
 
     # ── Eval Only ────────────────────────────────────────
     if args.eval_only:
+        if val_loader is None:
+            raise ValueError("--eval_only cannot be combined with --no_eval")
         if ema is not None:
             ema.apply_shadow()
         giou, ciou = validate(val_loader, model_engine, 0, writer, args)
         if ema is not None:
             ema.restore()
-        exit()
+        if writer is not None:
+            writer.close()
+        return
 
     # ── 训练循环 ─────────────────────────────────────────
     train_iter = iter(train_loader)
-    best_giou, best_miou = 0.0, 0.0
-    best_checkpoints = []  # (giou, path)
+    best_giou = -1.0
 
     for epoch in range(args.start_epoch, args.epochs):
         # Set epoch for distributed sampler
@@ -684,7 +706,7 @@ def main(args):
             is_best = giou > best_giou
             best_giou = max(giou, best_giou)
 
-            if args.local_rank == 0:
+            if is_primary():
                 val_log = (
                     f"\n*** Epoch {epoch} Validation ***\n"
                     f"gIoU: {giou:.4f} | cIoU: {ciou:.4f} | Best gIoU: {best_giou:.4f}\n"
@@ -692,34 +714,51 @@ def main(args):
                 with open(args.log_txt_path, "a") as f:
                     f.write(val_log)
 
-                # 保存 checkpoint
-                save_dir = os.path.join(args.log_dir, "ckpt_model")
-                if is_best:
-                    # 保存 best meta
-                    torch.save(
-                        {"epoch": epoch, "giou": giou, "ciou": ciou},
-                        os.path.join(args.log_dir, f"best_giou_{giou:.4f}.pth"),
-                    )
-                    # 清理旧的 best
-                    for old_path, _ in best_checkpoints:
-                        if os.path.exists(old_path):
-                            try: os.remove(old_path)
-                            except: pass
-                    best_checkpoints = [(os.path.join(args.log_dir, f"best_giou_{giou:.4f}.pth"), giou)]
-
-                # 清理并保存最新 checkpoint
-                if os.path.exists(save_dir):
-                    shutil.rmtree(save_dir)
-
-                torch.distributed.barrier()
-                model_engine.save_checkpoint(save_dir)
+            checkpoint_state = {
+                "epoch": epoch,
+                "best_giou": best_giou,
+                "ciou": ciou,
+                "selection_metric": "gIoU",
+                "uses_ema_for_validation": ema is not None,
+            }
+            # The latest checkpoint always stores the raw training weights.
+            save_deepspeed_checkpoint(
+                model_engine,
+                os.path.join(args.log_dir, "ckpt_model"),
+                checkpoint_state,
+            )
+            if is_best:
+                # Store the exact EMA weights that produced the reported best
+                # metric, rather than saving the restored raw weights.
+                if ema is not None:
+                    ema.apply_shadow()
+                save_deepspeed_checkpoint(
+                    model_engine,
+                    os.path.join(args.log_dir, "best_model"),
+                    checkpoint_state,
+                )
+                if ema is not None:
+                    ema.restore()
+        else:
+            save_deepspeed_checkpoint(
+                model_engine,
+                os.path.join(args.log_dir, "ckpt_model"),
+                {
+                    "epoch": epoch,
+                    "best_giou": max(best_giou, 0.0),
+                    "selection_metric": "gIoU" if best_giou >= 0 else None,
+                    "uses_ema_for_validation": ema is not None,
+                },
+            )
 
     # ── 训练结束 ─────────────────────────────────────────
-    if args.local_rank == 0:
+    if is_primary():
         print(f"\n{'='*60}")
         print(f"  训练完成！Best gIoU: {best_giou:.4f}")
         print(f"  Checkpoint: {args.log_dir}/ckpt_model")
         print(f"{'='*60}")
+    if writer is not None:
+        writer.close()
 
 
 # ====================================================================
@@ -774,7 +813,7 @@ def train_one_epoch(train_loader, model, epoch, scheduler, writer, train_iter, a
                 input_dict["images"], input_dict["images_clip"], input_dict["masks_list"] = \
                     apply_augmentation(
                         input_dict["images"], input_dict["images_clip"],
-                        input_dict["masks_list"],
+                        input_dict["masks_list"], input_dict["resize_list"],
                     )
 
             # Label smoothing for BCE mask loss
@@ -819,7 +858,7 @@ def train_one_epoch(train_loader, model, epoch, scheduler, writer, train_iter, a
                 mask_dice_losses.all_reduce()
                 mask_losses.all_reduce()
 
-            if args.local_rank == 0:
+            if is_primary():
                 progress.display(global_step + 1)
                 step_idx = global_step + epoch * args.steps_per_epoch
 
@@ -882,7 +921,7 @@ def train_one_epoch(train_loader, model, epoch, scheduler, writer, train_iter, a
                             w = attn.current_attn.detach().cpu().numpy()
                             w_str = " ".join(f"B{i}={v:.4f}" for i, v in enumerate(w))
                             print(f"   📡 SPCA 波段权重: {w_str}")
-                except:
+                except Exception:
                     pass
 
             batch_time.reset()

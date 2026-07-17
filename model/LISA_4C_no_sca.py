@@ -5,7 +5,7 @@
     SpectralSideNetwork 中的 self.spectral_attn 被替换为 nn.Identity，
     即旁路不再做波段重标定，stem 第一层直接看到原始多光谱输入。
 
-其他所有组件（SAM、LLaVA、GatedFusion、ASPP、Mask Decoder、Loss 计算、
+其他所有组件（SAM、LLaVA、GatedFusion、MSSB、Mask Decoder、Loss 计算、
 evaluate 可视化钩子等）均继承自 model.LISA_4C，保持完全一致，
 以确保消融结果只反映 SpectralChannelAttention 模块的贡献。
 """
@@ -71,7 +71,7 @@ class LISAForCausalLMNoSCA(_BaseLISAForCausalLM):
         if not hasattr(config, "train_mask_decoder"):
             config.mm_use_im_start_end = kwargs.pop("use_mm_start_end", True)
             config.mm_vision_tower = kwargs.get(
-                "vision_tower", "openai/clip-vit-large-patch14"
+                "vision_tower", "openai/clip-vit-large-patch14-336"
             )
         else:
             config.mm_vision_tower = config.vision_tower

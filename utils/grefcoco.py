@@ -164,35 +164,27 @@ def load_grefcoco_json(
 
 
 if __name__ == "__main__":
-    """
-    Test the COCO json dataset loader.
-
-    Usage:
-        python -m detectron2.data.datasets.coco \
-            path/to/json path/to/image_root dataset_name
-
-        "dataset_name" can be "coco_2014_minival_100", or other
-        pre-registered ones
-    """
-    import sys
+    """Test the G-RefCOCO JSON loader with user-supplied paths."""
+    import argparse
 
     import detectron2.data.datasets  # noqa # add pre-defined metadata
     from detectron2.utils.logger import setup_logger
-    from detectron2.utils.visualizer import Visualizer
 
-    REFCOCO_PATH = "/mnt/lustre/hhding/code/ReLA/datasets"
-    COCO_TRAIN_2014_IMAGE_ROOT = "/mnt/lustre/hhding/code/ReLA/datasets/images"
-    REFCOCO_DATASET = "grefcoco"
-    REFCOCO_SPLITBY = "unc"
-    REFCOCO_SPLIT = "train"
+    parser = argparse.ArgumentParser(description="Inspect a G-RefCOCO split")
+    parser.add_argument("refcoco_path", help="directory containing the reference annotations")
+    parser.add_argument("image_root", help="COCO image directory")
+    parser.add_argument("--dataset", default="grefcoco")
+    parser.add_argument("--split-by", default="unc")
+    parser.add_argument("--split", default="train")
+    args = parser.parse_args()
 
     logger = setup_logger(name=__name__)
 
     dicts = load_grefcoco_json(
-        REFCOCO_PATH,
-        REFCOCO_DATASET,
-        REFCOCO_SPLITBY,
-        REFCOCO_SPLIT,
-        COCO_TRAIN_2014_IMAGE_ROOT,
+        args.refcoco_path,
+        args.dataset,
+        args.split_by,
+        args.split,
+        args.image_root,
     )
     logger.info("Done loading {} samples.".format(len(dicts)))

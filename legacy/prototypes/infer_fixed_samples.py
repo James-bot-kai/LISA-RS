@@ -169,7 +169,7 @@ def prep_and_predict(model, item, tokenizer, n_channels):
 
     if pred_masks and len(pred_masks) > 0:
         m = pred_masks[0].float().cpu().numpy()
-        return ((m[0] if m.ndim == 3 else m) > 0.5).astype(np.uint8)
+        return ((m[0] if m.ndim == 3 else m) > 0).astype(np.uint8)
     return None
 
 

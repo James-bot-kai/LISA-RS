@@ -1,6 +1,5 @@
 import argparse
 import os
-import shutil
 import sys
 import time
 from functools import partial
@@ -19,17 +18,23 @@ import torch.utils.data
 import torch.utils.data.distributed
 from torchvision import transforms
 
-# -----------------------------------------------------------------------
-try:
-    from Npy4CJsonDataset import JsonPotsdamReasoningDataset
-except ImportError:
-    print("Error: Could not import JsonPotsdamReasoningDataset. 请检查导入路径。")
-    exit()
-
 from model.LISAbaseline4ch import LISAForCausalLM
 from model.llava import conversation as conversation_lib
 from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN,
                          AverageMeter, ProgressMeter, Summary, dict_to_cuda)
+from utils.LISA_4C.distributed import DistributedEvalSampler
+from utils.LISA_4C.checkpointing import is_primary, save_deepspeed_checkpoint
+from utils.LISA_4C.Npy4CJsonDataset import JsonPotsdamReasoningDataset
+from utils.LISA_4C.reproducibility import save_run_config, seed_everything
+from utils.LISA_4C.defaults import (
+    DEFAULT_BASE_MODEL,
+    DEFAULT_OUTPUT_DIR,
+    DEFAULT_RUN_DIR,
+    DEFAULT_SAM_CHECKPOINT,
+    DEFAULT_VISION_TOWER,
+    add_bool_argument,
+    parse_rgb_indices,
+)
 
 IGNORE_INDEX = -100
 IMAGE_TOKEN_INDEX = -200
@@ -38,8 +43,8 @@ IMAGE_TOKEN_INDEX = -200
 def parse_args(args):
     parser = argparse.ArgumentParser(description="LISA Baseline Model Training with JSON & Resume")
     parser.add_argument("--local_rank", default=0, type=int, help="node rank")
-    parser.add_argument("--version", default="/root/autodl-tmp/LISA/weight/LISA-7B-v1")
-    parser.add_argument("--vis_save_path", default="/root/autodl-tmp/vis_output_baseline", type=str)
+    parser.add_argument("--version", default=DEFAULT_BASE_MODEL)
+    parser.add_argument("--vis_save_path", default=os.path.join(DEFAULT_OUTPUT_DIR, "baseline_4ch"), type=str)
     parser.add_argument(
         "--precision", default="bf16", type=str, choices=["fp32", "bf16", "fp16"],
     )
@@ -47,22 +52,20 @@ def parse_args(args):
     parser.add_argument("--clip_image_size", default=336, type=int, help="image size for CLIP")
     parser.add_argument("--model_max_length", default=512, type=int)
     parser.add_argument("--lora_r", default=8, type=int)
-    parser.add_argument("--vision-tower", default="/root/autodl-tmp/LISA/weight/openai/clip-vit-large-patch14-336",
+    parser.add_argument("--vision-tower", default=DEFAULT_VISION_TOWER,
                         type=str)
+    parser.add_argument("--rgb_indices", default=(0, 1, 2), type=parse_rgb_indices,
+                        help="source NPY channels used as RGB")
 
-    parser.add_argument("--train_json",
-                        default="/root/autodl-tmp/data/SegImage_Output_3/step2_dataset_qwen_single_turn.json", type=str,
-                        help="训练集 JSON 路径")
-    parser.add_argument("--val_json",
-                        default="/root/autodl-tmp/data/SegImage_Output/step2_dataset_qwen_single_turn.json", type=str,
-                        help="验证集 JSON 路径")
+    parser.add_argument("--train_json", required=True, type=str, help="训练集 JSON 路径")
+    parser.add_argument("--val_json", required=True, type=str, help="验证集 JSON 路径")
 
-    parser.add_argument("--dataset_base_dir", default="/root/autodl-tmp/data/SegImage_Output_3/", type=str,
+    parser.add_argument("--dataset_base_dir", required=True, type=str,
                         help="训练集图片文件的根目录")
-    parser.add_argument("--val_dataset_base_dir", default="/root/autodl-tmp/data/SegImage_Output/", type=str,
+    parser.add_argument("--val_dataset_base_dir", required=True, type=str,
                         help="验证集图片文件的根目录")
 
-    parser.add_argument("--log_base_dir", default="/root/autodl-tmp/runs", type=str)
+    parser.add_argument("--log_base_dir", default=DEFAULT_RUN_DIR, type=str)
     parser.add_argument("--exp_name", default="lisa-potsdam-naive4ch", type=str)
     parser.add_argument("--epochs", default=200, type=int)
     parser.add_argument("--steps_per_epoch", default=100, type=int)
@@ -81,17 +84,20 @@ def parse_args(args):
     parser.add_argument("--beta2", default=0.95, type=float)
     parser.add_argument("--no_eval", action="store_true", default=False)
     parser.add_argument("--eval_only", action="store_true", default=False)
-    parser.add_argument("--vision_pretrained", default="/root/autodl-tmp/LISA/weight/sam_vit_h_4b8939.pth", type=str)
+    parser.add_argument("--vision_pretrained", default=DEFAULT_SAM_CHECKPOINT, type=str)
     parser.add_argument("--out_dim", default=256, type=int)
 
     parser.add_argument("--resume", default="", type=str)
-    parser.add_argument("--auto_resume", action="store_true", default=True)
+    add_bool_argument(parser, "auto_resume", default=True,
+                      help="automatically resume from log_dir/exp_name/ckpt_model")
 
     parser.add_argument("--print_freq", default=1, type=int)
     parser.add_argument("--start_epoch", default=0, type=int)
-    parser.add_argument("--train_mask_decoder", action="store_true", default=True)
-    parser.add_argument("--use_mm_start_end", action="store_true", default=True)
+    add_bool_argument(parser, "train_mask_decoder", default=True, help="train the SAM mask decoder")
+    add_bool_argument(parser, "use_mm_start_end", default=True, help="use multimodal start/end tokens")
     parser.add_argument("--conv_type", default="llava_v1", type=str)
+    parser.add_argument("--seed", default=42, type=int)
+    parser.add_argument("--deterministic", action="store_true")
 
     return parser.parse_args(args)
 
@@ -203,12 +209,20 @@ def custom_collate_fn(batch, tokenizer=None, conv_type="llava_v1", use_mm_start_
 
 def main(args):
     args = parse_args(args)
+    if args.no_eval and args.eval_only:
+        raise ValueError("--no_eval and --eval_only are mutually exclusive")
+    seed_everything(args.seed, int(os.environ.get("RANK", "0")), args.deterministic)
 
     args.log_dir = os.path.join(args.log_base_dir, args.exp_name)
+    if args.auto_resume and not args.resume:
+        resume_dir = os.path.join(args.log_dir, "ckpt_model")
+        if os.path.exists(resume_dir):
+            args.resume = resume_dir
     args.log_txt_path = os.path.join(args.log_dir, "training_log.txt")
 
-    if args.local_rank == 0:
+    if is_primary():
         os.makedirs(args.log_dir, exist_ok=True)
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
         writer = SummaryWriter(args.log_dir)
         with open(args.log_txt_path, "a") as f:
             f.write(f"\n========== Start/Resume Training: {args.exp_name} ==========\n")
@@ -250,11 +264,11 @@ def main(args):
     model.config.pad_token_id = tokenizer.pad_token_id
 
     model.enable_input_require_grads()
-    model.gradient_checkpoint_enable()
+    model.gradient_checkpointing_enable()
 
     model.get_model().initialize_vision_modules(model.get_model().config)
     vision_tower = model.get_model().get_vision_tower()
-    vision_tower.to(dtype=torch_dtype, device=args.local_rank)
+    vision_tower.to(dtype=torch_dtype, device=torch.device("cuda", args.local_rank))
 
     # ★ LISAbaseline4ch 的 initialize_lisa_modules 自带 4ch 扩展
     model.get_model().initialize_lisa_modules(model.get_model().config)
@@ -291,9 +305,6 @@ def main(args):
         if any(x in n for x in ["lm_head", "embed_tokens", "mask_decoder", "text_hidden_fcs", "patch_embed"]):
             p.requires_grad = True
 
-    world_size = torch.cuda.device_count()
-    args.distributed = world_size > 1
-
     print(f"Initializing Train Dataset from JSON: {args.train_json}")
     train_dataset = JsonPotsdamReasoningDataset(
         json_path=args.train_json,
@@ -302,7 +313,7 @@ def main(args):
         vision_tower=args.vision_tower,
         image_size=args.image_size,
         clip_image_size=args.clip_image_size,
-        rgb_indices=[0, 1, 2]
+        rgb_indices=args.rgb_indices,
     )
 
     if not args.no_eval:
@@ -314,7 +325,7 @@ def main(args):
             vision_tower=args.vision_tower,
             image_size=args.image_size,
             clip_image_size=args.clip_image_size,
-            rgb_indices=[0, 1, 2]
+            rgb_indices=args.rgb_indices,
         )
         print(f"Training with {len(train_dataset)} examples and validating with {len(val_dataset)} examples.")
     else:
@@ -335,7 +346,7 @@ def main(args):
                               "reduce_bucket_size": 5e8, "allgather_bucket_size": 5e8},
     }
 
-    if args.local_rank == 0:
+    if is_primary():
         print("\n========== Baseline 可训练参数检查 ==========")
         trainable_params = [(n, p.numel()) for n, p in model.named_parameters() if p.requires_grad]
         total_trainable = sum(x[1] for x in trainable_params)
@@ -351,26 +362,40 @@ def main(args):
                            use_mm_start_end=args.use_mm_start_end, local_rank=args.local_rank),
         config=ds_config,
     )
+    args.distributed = (
+        torch.distributed.is_available()
+        and torch.distributed.is_initialized()
+        and torch.distributed.get_world_size() > 1
+    )
 
     if args.auto_resume and len(args.resume) == 0:
         resume_dir = os.path.join(args.log_dir, "ckpt_model")
         if os.path.exists(resume_dir):
             args.resume = resume_dir
+    if is_primary():
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
 
+    resume_best_score, resume_best_ciou = -1.0, 0.0
     if args.resume:
         print(f"尝试从 {args.resume} 恢复训练权重和优化器状态...")
         try:
             load_path, client_state = model_engine.load_checkpoint(args.resume, load_module_strict=False)
-            with open(os.path.join(args.resume, "latest"), "r") as f:
-                ckpt_dir = f.readlines()[0].strip()
-            args.start_epoch = (int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch)
+            client_state = client_state or {}
+            if "epoch" in client_state:
+                args.start_epoch = int(client_state["epoch"]) + 1
+            else:
+                with open(os.path.join(args.resume, "latest"), "r") as f:
+                    ckpt_dir = f.readlines()[0].strip()
+                args.start_epoch = int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch
+            resume_best_score = float(client_state.get("best_giou", -1.0))
+            resume_best_ciou = float(client_state.get("best_ciou", 0.0))
             print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
         except Exception as e:
             print(f"⚠️ 恢复训练失败: {e}\n模型将从 Epoch 0 重新开始训练。")
             args.start_epoch = 0
 
     if val_dataset is not None:
-        val_sampler = torch.utils.data.distributed.DistributedSampler(val_dataset, shuffle=False, drop_last=False)
+        val_sampler = DistributedEvalSampler(val_dataset)
         val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.val_batch_size, shuffle=False,
                                                  num_workers=args.workers, sampler=val_sampler,
                                                  collate_fn=partial(custom_collate_fn, tokenizer=tokenizer,
@@ -379,11 +404,13 @@ def main(args):
                                                                     local_rank=args.local_rank))
 
     train_iter = iter(train_loader)
-    best_score, cur_ciou = 0.0, 0.0
+    best_score, cur_ciou = resume_best_score, resume_best_ciou
 
     if args.eval_only:
         giou, ciou = validate(val_loader, model_engine, args.start_epoch, writer, args)
-        exit()
+        if writer is not None:
+            writer.close()
+        return
 
     for epoch in range(args.start_epoch, args.epochs):
         if hasattr(model_engine, 'training_dataloader') and hasattr(model_engine.training_dataloader, 'sampler'):
@@ -399,10 +426,7 @@ def main(args):
             best_score = max(giou, best_score)
             cur_ciou = ciou if is_best else cur_ciou
 
-            if args.local_rank == 0:
-                if writer is not None:
-                    writer.add_scalar("val/gIoU", giou, epoch)
-                    writer.add_scalar("val/cIoU", ciou, epoch)
+            if is_primary():
                 val_log_msg = (f"\n*** Epoch {epoch} Validation ***\n"
                                f"Current gIoU: {giou:.4f} | Current cIoU: {ciou:.4f}\n"
                                f"Best gIoU so far: {best_score:.4f} | Best cIoU so far: {cur_ciou:.4f}\n"
@@ -410,17 +434,28 @@ def main(args):
                 with open(args.log_txt_path, "a") as f:
                     f.write(val_log_msg)
 
-                save_dir = os.path.join(args.log_dir, "ckpt_model")
-                if args.local_rank == 0:
-                    if is_best:
-                        torch.save({"epoch": epoch},
-                                   os.path.join(args.log_dir,
-                                                f"meta_log_giou{best_score:.3f}_ciou{cur_ciou:.3f}.pth"))
-                    if os.path.exists(save_dir):
-                        shutil.rmtree(save_dir)
+            checkpoint_state = {
+                "epoch": epoch,
+                "best_giou": best_score,
+                "best_ciou": cur_ciou,
+                "selection_metric": "gIoU",
+            }
+            save_deepspeed_checkpoint(
+                model_engine, os.path.join(args.log_dir, "ckpt_model"), checkpoint_state
+            )
+            if is_best:
+                save_deepspeed_checkpoint(
+                    model_engine, os.path.join(args.log_dir, "best_model"), checkpoint_state
+                )
+        else:
+            save_deepspeed_checkpoint(
+                model_engine,
+                os.path.join(args.log_dir, "ckpt_model"),
+                {"epoch": epoch, "selection_metric": None},
+            )
 
-                torch.distributed.barrier()
-                model_engine.save_checkpoint(save_dir)
+    if writer is not None:
+        writer.close()
 
 
 def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
@@ -493,7 +528,7 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
                 mask_dice_losses.all_reduce()
                 mask_losses.all_reduce()
 
-            if args.local_rank == 0:
+            if is_primary():
                 progress.display(global_step + 1)
                 log_msg = (f"Epoch: [{epoch}][{global_step + 1}/{args.steps_per_epoch}] "
                            f"Loss: {losses.avg:.4f}, CE: {ce_losses.avg:.4f}, "
@@ -520,127 +555,13 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
     return train_iter
 
 
+
 def validate(val_loader, model_engine, epoch, writer, args):
-    intersection_meter = AverageMeter("Intersec", ":6.3f", Summary.SUM)
-    union_meter = AverageMeter("Union", ":6.3f", Summary.SUM)
-    acc_iou_meter = AverageMeter("gIoU", ":6.3f", Summary.SUM)
-    class_inter_dict = {}
-    class_union_dict = {}
+    """Use the shared metric implementation for comparable baselines."""
 
-    vis_dir = os.path.join(args.vis_save_path, f"epoch_{epoch}")
-    heatmap_base_dir = "/root/autodl-tmp/vis_heatmaps_baseline"
-    if args.local_rank == 0:
-        os.makedirs(vis_dir, exist_ok=True)
-        os.makedirs(heatmap_base_dir, exist_ok=True)
+    from utils.LISA_4C._spca_eval import enhanced_validate
 
-    model_engine.eval()
-
-    for batch_idx, input_dict in enumerate(tqdm.tqdm(val_loader)):
-        image_paths = input_dict.get("image_paths", [])
-        batch_classes = input_dict.get("sampled_classes_list", [])
-
-        torch.cuda.empty_cache()
-        input_dict = dict_to_cuda(input_dict)
-
-        if args.precision == "fp16":
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].half(), input_dict[
-                "images_clip"].half()
-        elif args.precision == "bf16":
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].bfloat16(), input_dict[
-                "images_clip"].bfloat16()
-        else:
-            input_dict["images"], input_dict["images_clip"] = input_dict["images"].float(), input_dict[
-                "images_clip"].float()
-
-        input_dict["inference"] = True
-        input_dict["vis_save_path"] = os.path.join(heatmap_base_dir,
-                                                   f"epoch_{epoch}_batch_{batch_idx}") if batch_idx < 5 else None
-
-        with torch.no_grad():
-            output_dict = model_engine(**input_dict)
-
-        pred_masks, gt_masks = output_dict["pred_masks"], output_dict["gt_masks"]
-
-        for i, (pred_mask, gt_mask) in enumerate(zip(pred_masks, gt_masks)):
-            if args.local_rank == 0:
-                try:
-                    if i >= len(image_paths): continue
-                    img_path = image_paths[i]
-                    cls_name = (batch_classes[i][0]
-                                if i < len(batch_classes) and isinstance(batch_classes[i], list)
-                                else (str(batch_classes[i]) if i < len(batch_classes) else "Unknown"))
-
-                    ori_image = None
-                    if img_path.endswith('.npy'):
-                        try:
-                            ori_image = np.load(img_path)
-                            if ori_image.shape[0] in [3, 4]:
-                                ori_image = ori_image.transpose(1, 2, 0)
-                            ori_image = cv2.cvtColor(ori_image[:, :, :3].astype(np.uint8), cv2.COLOR_RGB2BGR)
-                        except:
-                            continue
-                    else:
-                        ori_image = cv2.imread(img_path)
-
-                    if ori_image is None: continue
-                    w, h = ori_image.shape[1], ori_image.shape[0]
-
-                    pred_mask_vis = (pred_mask > 0).float().cpu().numpy().squeeze()
-                    gt_mask_vis = (gt_mask > 0.5).float().cpu().numpy().squeeze()
-
-                    pred_mask_vis = cv2.resize((pred_mask_vis * 255).astype(np.uint8), (w, h),
-                                               interpolation=cv2.INTER_NEAREST)
-                    gt_mask_vis = cv2.resize((gt_mask_vis * 255).astype(np.uint8), (w, h),
-                                             interpolation=cv2.INTER_NEAREST)
-
-                    inter = np.logical_and(pred_mask_vis > 0, gt_mask_vis > 0).sum()
-                    union = np.logical_or(pred_mask_vis > 0, gt_mask_vis > 0).sum()
-                    this_iou = inter / (union + 1e-6)
-
-                    intersection_meter.update(inter)
-                    union_meter.update(union)
-                    acc_iou_meter.update(this_iou, n=1)
-
-                    if cls_name not in class_inter_dict:
-                        class_inter_dict[cls_name], class_union_dict[cls_name] = 0, 0
-                    class_inter_dict[cls_name] += inter
-                    class_union_dict[cls_name] += union
-
-                    print(f"   -> [Val] Class: {cls_name:<10} | IoU: {this_iou:.4f} "
-                          f"| Img: {os.path.basename(img_path)}")
-
-                    vis_img = ori_image.copy()
-                    color_mask = np.zeros_like(vis_img)
-                    color_mask[pred_mask_vis > 0] = [0, 255, 0]
-                    mask_indices = pred_mask_vis > 0
-                    if mask_indices.any():
-                        vis_img[mask_indices] = cv2.addWeighted(vis_img[mask_indices], 0.5,
-                                                                color_mask[mask_indices], 0.5, 0)
-
-                    cv2.rectangle(vis_img, (5, 5), (400, 45), (0, 0, 0), -1)
-                    cv2.putText(vis_img, f"{cls_name} | IoU: {this_iou:.2f}", (10, 35),
-                                cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-                    save_name = (os.path.basename(img_path).replace('.npy', f'_{cls_name}.jpg')
-                                 if img_path.endswith('.npy')
-                                 else os.path.splitext(os.path.basename(img_path))[0] + f"_{cls_name}.jpg")
-                    cv2.imwrite(os.path.join(vis_dir, save_name), vis_img)
-
-                except Exception as e:
-                    print(f"Visualization Error: {e}")
-                    continue
-
-    if args.local_rank == 0:
-        print(f"\n=============================================")
-        print(f"Validation Done. Images saved to: {vis_dir}")
-        print(f"Overall Average gIoU: {acc_iou_meter.avg:.4f}")
-        print(f"Overall Average cIoU: {intersection_meter.sum / (union_meter.sum + 1e-6):.4f}")
-        print(f"\n---------- Class-wise cIoU ----------")
-        for c_name in sorted(class_inter_dict.keys()):
-            c_ciou = class_inter_dict[c_name] / (class_union_dict[c_name] + 1e-6)
-            print(f"Category: {c_name:<15} | cIoU: {c_ciou:.4f}")
-        print(f"=============================================\n")
-
-    return acc_iou_meter.avg, intersection_meter.sum / (union_meter.sum + 1e-6)
+    return enhanced_validate(val_loader, model_engine, epoch, writer, args)
 
 
 if __name__ == "__main__":

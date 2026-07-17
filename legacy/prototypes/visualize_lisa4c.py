@@ -288,7 +288,7 @@ def predict_mask(model, item, tokenizer):
         m = pred_masks[0].float().cpu().numpy()
         if m.ndim == 3:
             m = m[0]
-        return (m > 0.5).astype(np.uint8)
+        return (m > 0).astype(np.uint8)
     return None
 
 

@@ -60,7 +60,7 @@ class LISAForCausalLMFusionEarly(_BaseLISAForCausalLM):
 
         if not hasattr(config, "train_mask_decoder"):
             config.mm_use_im_start_end = kwargs.pop("use_mm_start_end", True)
-            config.mm_vision_tower = kwargs.get("vision_tower", "openai/clip-vit-large-patch14")
+            config.mm_vision_tower = kwargs.get("vision_tower", "openai/clip-vit-large-patch14-336")
         else:
             config.mm_vision_tower = config.vision_tower
 
