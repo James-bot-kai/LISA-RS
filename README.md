@@ -4,7 +4,7 @@ Official PyTorch implementation of:
 
 **Spectral-LISA: Spectral Side-Tuning for Reasoning-Oriented RGB–NIR Remote-Sensing Segmentation**
 
-Mingcan Cui<sup>1,2</sup>, Yanxin He<sup>1,2</sup>, Sihang Huang<sup>1,2</sup>, Yixuan Zhao<sup>1,2</sup>, Yongqi Pang<sup>1,2</sup>, and Xiaohui Su<sup>1,2,*</sup>
+Mingcan Cui<sup>1</sup>, Yanxin He<sup>1</sup>, Sihang Huang<sup>1</sup>, Yixuan Zhao<sup>1</sup>, Yongqi Pang<sup>1</sup>, and Xiaohui Su<sup>1,2,*</sup>
 
 <sup>1</sup> School of Information Science and Technology, Beijing Forestry University, Beijing 100083, China<br>
 <sup>2</sup> Key Laboratory of Smart National Park in Hebei Province, Beijing 100083, China<br>
