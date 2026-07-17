@@ -76,7 +76,7 @@ class LisaMetaModel:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
         else:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
-            self.initialize_lisa_modules(self.config)
+            # 不在 init 时扩展 4ch（加载 3ch 权重后再由训练脚本手动扩展）
 
     def initialize_lisa_modules(self, config):
         self.visual_model = build_sam_vit_h(self.vision_pretrained)

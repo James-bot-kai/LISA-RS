@@ -20,14 +20,12 @@ import torch.utils.data.distributed
 from torchvision import transforms
 
 # -----------------------------------------------------------------------
-# 导入你的 JsonPotsdamReasoningDataset
 try:
     from Npy4CJsonDataset import JsonPotsdamReasoningDataset
 except ImportError:
     print("Error: Could not import JsonPotsdamReasoningDataset. 请检查导入路径。")
     exit()
 
-# 严谨：使用标准 LISA 模型
 from model.LISAbaseline4ch import LISAForCausalLM
 from model.llava import conversation as conversation_lib
 from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN,
@@ -130,10 +128,8 @@ def custom_collate_fn(batch, tokenizer=None, conv_type="llava_v1", use_mm_start_
         (image_path, images, images_clip, conversations, masks, label,
          resize, questions, sampled_classes, inference) = item
         image_path_list.append(image_path)
-
-        # 【严谨修改核心】强行切片前3个通道，确保不论Dataset吐出什么，传给原版SAM的永远只有 RGB！
+        # 保留完整4通道给4ch模型
         images_list.append(images[:4, :, :])
-
         images_clip_list.append(images_clip)
         conversation_list.extend(conversations)
         label_list.append(label)
@@ -249,42 +245,19 @@ def main(args):
         args.version, torch_dtype=torch_dtype, low_cpu_mem_usage=True, **model_args
     )
 
-    # ========== 加载完权重后再扩展第一层到4通道 ==========
-    if not args.eval_only:
-        sam_encoder = model.model.visual_model.image_encoder
-        old_proj = sam_encoder.patch_embed.proj
-        old_weight = old_proj.weight.data  # [1280, 3, 16, 16]
-
-        new_proj = nn.Conv2d(
-            in_channels=4,
-            out_channels=old_proj.out_channels,
-            kernel_size=old_proj.kernel_size,
-            stride=old_proj.stride,
-            padding=old_proj.padding,
-            bias=(old_proj.bias is not None)
-        )
-        new_proj.weight.data[:, :3, :, :] = old_weight
-        new_proj.weight.data[:, 3:, :, :] = old_weight[:, :1, :, :]
-        if old_proj.bias is not None:
-            new_proj.bias.data = old_proj.bias.data.clone()
-
-        sam_encoder.patch_embed.proj = new_proj
-        print("✅ SAM patch_embed 已扩展到4通道")
-    # ====================================================
-
     model.config.eos_token_id = tokenizer.eos_token_id
     model.config.bos_token_id = tokenizer.bos_token_id
     model.config.pad_token_id = tokenizer.pad_token_id
 
     model.enable_input_require_grads()
-    model.gradient_checkpointing_enable()
+    model.gradient_checkpoint_enable()
 
     model.get_model().initialize_vision_modules(model.get_model().config)
     vision_tower = model.get_model().get_vision_tower()
     vision_tower.to(dtype=torch_dtype, device=args.local_rank)
 
-    if not args.eval_only:
-        model.get_model().initialize_lisa_modules(model.get_model().config)
+    # ★ LISAbaseline4ch 的 initialize_lisa_modules 自带 4ch 扩展
+    model.get_model().initialize_lisa_modules(model.get_model().config)
 
     for p in vision_tower.parameters(): p.requires_grad = False
     for p in model.get_model().mm_projector.parameters(): p.requires_grad = False
@@ -297,7 +270,6 @@ def main(args):
             cls = torch.nn.Linear
             lora_module_names = set()
             for name, module in model.named_modules():
-                # 严谨：恢复原版屏蔽项，不包含你自定义的模块名
                 if isinstance(module, cls) and all([x not in name for x in
                                                     ["visual_model", "vision_tower", "mm_projector",
                                                      "text_hidden_fcs"]]) and any(
@@ -314,9 +286,9 @@ def main(args):
 
     model.resize_token_embeddings(len(tokenizer))
 
-    # 严谨：恢复原版的微调模块字典
+    # ★ 加入 patch_embed 使 4ch 卷积层可训练
     for n, p in model.named_parameters():
-        if any(x in n for x in ["lm_head", "embed_tokens", "mask_decoder", "text_hidden_fcs"]):
+        if any(x in n for x in ["lm_head", "embed_tokens", "mask_decoder", "text_hidden_fcs", "patch_embed"]):
             p.requires_grad = True
 
     world_size = torch.cuda.device_count()
@@ -365,20 +337,9 @@ def main(args):
 
     if args.local_rank == 0:
         print("\n========== Baseline 可训练参数检查 ==========")
-        trainable_params = []
-        frozen_params = []
-        for n, p in model.named_parameters():
-            if p.requires_grad:
-                trainable_params.append((n, p.numel()))
-            else:
-                frozen_params.append((n, p.numel()))
-
+        trainable_params = [(n, p.numel()) for n, p in model.named_parameters() if p.requires_grad]
         total_trainable = sum(x[1] for x in trainable_params)
-        total_frozen = sum(x[1] for x in frozen_params)
-
         print(f"可训练参数: {total_trainable / 1e6:.2f}M")
-        print(f"冻结参数:   {total_frozen / 1e6:.2f}M")
-        print(f"可训练比例: {100 * total_trainable / (total_trainable + total_frozen):.2f}%")
         print("\n可训练模块列表（前15个）:")
         for n, size in trainable_params[:15]:
             print(f"  {n}: {size:,}")
@@ -405,7 +366,7 @@ def main(args):
             args.start_epoch = (int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch)
             print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
         except Exception as e:
-            print(f"⚠️ 恢复训练失败 (可能是找不到 checkpoint 文件): {e}\n模型将从 Epoch 0 重新开始训练。")
+            print(f"⚠️ 恢复训练失败: {e}\n模型将从 Epoch 0 重新开始训练。")
             args.start_epoch = 0
 
     if val_dataset is not None:
@@ -442,7 +403,10 @@ def main(args):
                 if writer is not None:
                     writer.add_scalar("val/gIoU", giou, epoch)
                     writer.add_scalar("val/cIoU", ciou, epoch)
-                val_log_msg = f"\n*** Epoch {epoch} Validation ***\n" f"Current gIoU: {giou:.4f} | Current cIoU: {ciou:.4f}\n" f"Best gIoU so far: {best_score:.4f} | Best cIoU so far: {cur_ciou:.4f}\n" f"********************************\n\n"
+                val_log_msg = (f"\n*** Epoch {epoch} Validation ***\n"
+                               f"Current gIoU: {giou:.4f} | Current cIoU: {ciou:.4f}\n"
+                               f"Best gIoU so far: {best_score:.4f} | Best cIoU so far: {cur_ciou:.4f}\n"
+                               f"********************************\n\n")
                 with open(args.log_txt_path, "a") as f:
                     f.write(val_log_msg)
 
@@ -450,8 +414,10 @@ def main(args):
                 if args.local_rank == 0:
                     if is_best:
                         torch.save({"epoch": epoch},
-                                   os.path.join(args.log_dir, f"meta_log_giou{best_score:.3f}_ciou{cur_ciou:.3f}.pth"))
-                    if os.path.exists(save_dir): shutil.rmtree(save_dir)
+                                   os.path.join(args.log_dir,
+                                                f"meta_log_giou{best_score:.3f}_ciou{cur_ciou:.3f}.pth"))
+                    if os.path.exists(save_dir):
+                        shutil.rmtree(save_dir)
 
                 torch.distributed.barrier()
                 model_engine.save_checkpoint(save_dir)
@@ -499,9 +465,11 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
                     "images_clip"].float()
 
             output_dict = model(**input_dict)
-            loss, ce_loss = output_dict["loss"], output_dict["ce_loss"]
-            mask_bce_loss, mask_dice_loss, mask_loss = output_dict["mask_bce_loss"], output_dict["mask_dice_loss"], \
-                output_dict["mask_loss"]
+            loss = output_dict["loss"]
+            ce_loss = output_dict["ce_loss"]
+            mask_bce_loss = output_dict["mask_bce_loss"]
+            mask_dice_loss = output_dict["mask_dice_loss"]
+            mask_loss = output_dict["mask_loss"]
 
             losses.update(loss.item(), input_dict["images"].size(0))
             ce_losses.update(ce_loss.item(), input_dict["images"].size(0))
@@ -527,9 +495,9 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
 
             if args.local_rank == 0:
                 progress.display(global_step + 1)
-                log_msg = f"Epoch: [{epoch}][{global_step + 1}/{args.steps_per_epoch}] " \
-                          f"Loss: {losses.avg:.4f}, CE: {ce_losses.avg:.4f}, " \
-                          f"Mask DICE: {mask_dice_losses.avg:.4f}\n"
+                log_msg = (f"Epoch: [{epoch}][{global_step + 1}/{args.steps_per_epoch}] "
+                           f"Loss: {losses.avg:.4f}, CE: {ce_losses.avg:.4f}, "
+                           f"Mask DICE: {mask_dice_losses.avg:.4f}\n")
                 with open(args.log_txt_path, "a") as f:
                     f.write(log_msg)
 
@@ -598,15 +566,16 @@ def validate(val_loader, model_engine, epoch, writer, args):
                 try:
                     if i >= len(image_paths): continue
                     img_path = image_paths[i]
-                    cls_name = batch_classes[i][0] if i < len(batch_classes) and isinstance(batch_classes[i],
-                                                                                            list) else (
-                        str(batch_classes[i]) if i < len(batch_classes) else "Unknown")
+                    cls_name = (batch_classes[i][0]
+                                if i < len(batch_classes) and isinstance(batch_classes[i], list)
+                                else (str(batch_classes[i]) if i < len(batch_classes) else "Unknown"))
 
                     ori_image = None
                     if img_path.endswith('.npy'):
                         try:
                             ori_image = np.load(img_path)
-                            if ori_image.shape[0] in [3, 4]: ori_image = ori_image.transpose(1, 2, 0)
+                            if ori_image.shape[0] in [3, 4]:
+                                ori_image = ori_image.transpose(1, 2, 0)
                             ori_image = cv2.cvtColor(ori_image[:, :, :3].astype(np.uint8), cv2.COLOR_RGB2BGR)
                         except:
                             continue
@@ -632,26 +601,28 @@ def validate(val_loader, model_engine, epoch, writer, args):
                     union_meter.update(union)
                     acc_iou_meter.update(this_iou, n=1)
 
-                    if cls_name not in class_inter_dict: class_inter_dict[cls_name], class_union_dict[cls_name] = 0, 0
+                    if cls_name not in class_inter_dict:
+                        class_inter_dict[cls_name], class_union_dict[cls_name] = 0, 0
                     class_inter_dict[cls_name] += inter
                     class_union_dict[cls_name] += union
 
-                    print(
-                        f"   -> [Val] Class: {cls_name:<10} | IoU: {this_iou:.4f} | Img: {os.path.basename(img_path)}")
+                    print(f"   -> [Val] Class: {cls_name:<10} | IoU: {this_iou:.4f} "
+                          f"| Img: {os.path.basename(img_path)}")
 
                     vis_img = ori_image.copy()
                     color_mask = np.zeros_like(vis_img)
                     color_mask[pred_mask_vis > 0] = [0, 255, 0]
                     mask_indices = pred_mask_vis > 0
                     if mask_indices.any():
-                        vis_img[mask_indices] = cv2.addWeighted(vis_img[mask_indices], 0.5, color_mask[mask_indices],
-                                                                0.5, 0)
+                        vis_img[mask_indices] = cv2.addWeighted(vis_img[mask_indices], 0.5,
+                                                                color_mask[mask_indices], 0.5, 0)
 
                     cv2.rectangle(vis_img, (5, 5), (400, 45), (0, 0, 0), -1)
-                    cv2.putText(vis_img, f"{cls_name} | IoU: {this_iou:.2f}", (10, 35), cv2.FONT_HERSHEY_SIMPLEX, 1,
-                                (255, 255, 255), 2)
-                    save_name = os.path.basename(img_path).replace('.npy', f'_{cls_name}.jpg') if img_path.endswith(
-                        '.npy') else os.path.splitext(os.path.basename(img_path))[0] + f"_{cls_name}.jpg"
+                    cv2.putText(vis_img, f"{cls_name} | IoU: {this_iou:.2f}", (10, 35),
+                                cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+                    save_name = (os.path.basename(img_path).replace('.npy', f'_{cls_name}.jpg')
+                                 if img_path.endswith('.npy')
+                                 else os.path.splitext(os.path.basename(img_path))[0] + f"_{cls_name}.jpg")
                     cv2.imwrite(os.path.join(vis_dir, save_name), vis_img)
 
                 except Exception as e:

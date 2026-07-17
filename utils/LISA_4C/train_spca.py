@@ -330,11 +330,18 @@ def main(args):
         if ckpt_files:
             ckpt_file = ckpt_files[-1]
             if args.local_rank == 0:
-                print(f"★ 手动加载模型权重（绕开 DeepSpeed optimizer 校验）: {ckpt_file}")
+                print(f"★ 先移动模型到 GPU 释放 CPU RAM...")
+            # 先把模型移到 GPU，腾出 CPU 内存给 torch.load
+            model = model.cuda()
+            if args.local_rank == 0:
+                print(f"★ 手动加载模型权重: {ckpt_file}")
             loaded = torch.load(ckpt_file, map_location="cpu")
             if isinstance(loaded, dict) and "module" in loaded:
                 loaded = loaded["module"]
             missing, unexpected = model.load_state_dict(loaded, strict=False)
+            del loaded
+            # 把模型移回 CPU，等 DeepSpeed 接管
+            model = model.cpu()
             if args.local_rank == 0:
                 print(f"   state_dict 加载完毕: missing={len(missing)}, unexpected={len(unexpected)}")
                 if len(unexpected) > 0:

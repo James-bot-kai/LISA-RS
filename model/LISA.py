@@ -170,6 +170,9 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
     def get_visual_embs(self, pixel_values: torch.FloatTensor):
         #不计算梯度，视觉模型是冻结的
         with torch.no_grad():
+            # 只取 RGB 前三通道（兼容 4 通道遥感数据）
+            if pixel_values.shape[1] == 4:
+                pixel_values = pixel_values[:, :3, :, :]
             image_embeddings_list = []
             #SAM处理每一张图片
             for i in range(pixel_values.shape[0]):
