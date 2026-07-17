@@ -12,7 +12,7 @@ Mingcan Cui<sup>1</sup>, Yanxin He<sup>1</sup>, Sihang Huang<sup>1</sup>, Yixuan
 
 Spectral-LISA is a language-guided remote-sensing segmentation model that extends [LISA](https://github.com/JIA-Lab-research/LISA) from RGB images to four-channel RGB+NIR imagery.
 
-> The venue, paper/project URLs, pretrained Spectral-LISA checkpoints, and final result tables will be added before the public paper release. See [the release checklist](docs/release_checklist.md).
+> The venue, paper/project URLs, pretrained Spectral-LISA checkpoints, and final result tables will be added before the public paper release.
 
 ## Method
 
