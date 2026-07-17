@@ -45,8 +45,6 @@ class SimpleFusionModule(nn.Module):
     def forward(self, side_feat: torch.Tensor, main_feat: torch.Tensor) -> torch.Tensor:
         if side_feat.dtype != main_feat.dtype or side_feat.device != main_feat.device:
             side_feat = side_feat.to(dtype=main_feat.dtype, device=main_feat.device)
-        if next(self.parameters()).dtype != main_feat.dtype:
-            self.to(dtype=main_feat.dtype, device=main_feat.device)
         return main_feat + self.proj(self.norm(side_feat))
 
 
@@ -118,7 +116,7 @@ class LISAForCausalLMSSNOnly(_BaseLISAForCausalLM):
         if not hasattr(config, "train_mask_decoder"):
             config.mm_use_im_start_end = kwargs.pop("use_mm_start_end", True)
             config.mm_vision_tower = kwargs.get(
-                "vision_tower", "openai/clip-vit-large-patch14"
+                "vision_tower", "openai/clip-vit-large-patch14-336"
             )
         else:
             config.mm_vision_tower = config.vision_tower

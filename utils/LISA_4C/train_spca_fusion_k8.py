@@ -9,26 +9,18 @@
 train/validate 逻辑 0 改动。
 
 用法：
-    cd utils/LISA_4C
-    deepspeed train_spca_fusion_k8.py \
-        --train_json /root/autodl-tmp/.../step2_dataset_qwen_single_turn.json \
-        --val_json   /root/autodl-tmp/.../step2_dataset_qwen_single_turn.json \
-        --dataset_base_dir  /root/autodl-tmp/data/SegImage_Output_3 \
-        --val_dataset_base_dir /root/autodl-tmp/data/SegImage_Output \
+    deepspeed scripts/train.py --variant fusion-k8 \
+        --train_json data/potsdam/train.json \
+        --val_json data/potsdam/val.json \
+        --dataset_base_dir data/potsdam \
+        --val_dataset_base_dir data/potsdam \
         --epochs 200 --batch_size 2
 """
 
-import os
 import sys
-
-_HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
-
-import train_spca  # noqa: E402
-from _spca_eval import enhanced_validate  # noqa: E402
-
-from model.LISA_4C_fusion_k8 import LISAForCausalLMFusionK8  # noqa: E402
+from utils.LISA_4C import train_spca
+from utils.LISA_4C._spca_eval import enhanced_validate
+from model.LISA_4C_fusion_k8 import LISAForCausalLMFusionK8
 
 train_spca.LISAForCausalLM = LISAForCausalLMFusionK8
 train_spca.validate = enhanced_validate
@@ -40,6 +32,10 @@ def _inject_default_exp_name(argv):
     return argv
 
 
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    train_spca.main(_inject_default_exp_name(argv))
+
+
 if __name__ == "__main__":
-    argv = _inject_default_exp_name(sys.argv[1:])
-    train_spca.main(argv)
+    main()

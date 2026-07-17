@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the Spectral-LISA paper and this repository."
+title: "Spectral-LISA: Spectral Side-Tuning for Reasoning-Oriented RGB–NIR Remote-Sensing Segmentation"
+type: software
+authors:
+  - family-names: Cui
+    given-names: Mingcan
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: He
+    given-names: Yanxin
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: Huang
+    given-names: Sihang
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: Zhao
+    given-names: Yixuan
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: Pang
+    given-names: Yongqi
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: Su
+    given-names: Xiaohui
+    affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+repository-code: "https://github.com/James-bot-kai/LISA-RS"
+license: Apache-2.0

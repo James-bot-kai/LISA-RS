@@ -51,11 +51,11 @@ class SpectralChannelAttention(nn.Module):
             nn.Linear(mid_chans, in_chans, bias=True),  # 改为 True
         )
 
-        # 初始化：同时初始化 weight 和 bias
+        # 初始化：gain=1.0 让初始输出有合理方差，sigmoid 不会全卡在 0.5
+        # （原 gain=0.1 在 LoRA+ZeRO+bf16 训练下梯度更新被舍入吃掉 → SPCA 训不动）
         for m in self.mlp.modules():
             if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight, gain=0.1)
-                # 将偏置初始化为 0（网络会自己学着把它变成正数来救活神经元）
+                nn.init.xavier_uniform_(m.weight, gain=1.0)
                 nn.init.constant_(m.bias, 0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -83,64 +83,12 @@ class SpectralChannelAttention(nn.Module):
         return out
 
 
-class SpectralSideNetwork(nn.Module):
-    """
-    加入 SPCA 的光谱旁路网络。
-
-    相比原版，在 stem 第一层之前插入 SpectralChannelAttention，
-    让网络在提取空间特征之前先自适应地对波段进行重标定。
-    这样 stem 的第一个卷积看到的已经是"被强调过"的判别性波段，
-    梯度更容易传播到有价值的光谱维度上。
-    """
-
-    def __init__(self, in_chans: int = 1, embed_dim: int = 1280):
-        super().__init__()
-
-        # ★ 遥感专属：光谱感知通道注意力，放在最前面
-        self.spectral_attn = SpectralChannelAttention(in_chans=in_chans)
-
-        # 逐步下采样到 1/16，通道数扩展到 256
-        self.stem = nn.Sequential(
-            nn.Conv2d(in_chans, 48, kernel_size=3, stride=2, padding=1),
-            nn.BatchNorm2d(48),
-            nn.GELU(),
-            nn.Conv2d(48, 96, kernel_size=3, stride=2, padding=1),
-            nn.BatchNorm2d(96),
-            nn.GELU(),
-            nn.Conv2d(96, 192, kernel_size=3, stride=2, padding=1),
-            nn.BatchNorm2d(192),
-            nn.GELU(),
-            nn.Conv2d(192, 256, kernel_size=3, stride=2, padding=1),
-            nn.BatchNorm2d(256),
-            nn.GELU(),
-        )
-
-        # ASPP 多尺度上下文
-        self.aspp = ASPP(in_channels=256, out_channels=256, dilations=[3, 6])
-
-        # 对齐到 ViT embed_dim
-        self.final_proj = nn.Conv2d(256, embed_dim, kernel_size=1)
-
-        for m in self.modules():
-            if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
-                if m.bias is not None:
-                    nn.init.constant_(m.bias, 0)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = self.spectral_attn(x)   # 波段重标定  [B, C_in, H, W]
-        x = self.stem(x)            # 空间下采样  [B, 256, H/16, W/16]
-        x = self.aspp(x)            # 多尺度上下文 [B, 256, H/16, W/16]
-        x = self.final_proj(x)      # 维度对齐    [B, embed_dim, H/16, W/16]
-        return x
-
-
 # ---------------------------------------------------------------
 # 可视化工具：将 SPCA 的注意力权重输出为波段重要性柱状图
 # 在论文 / 调试时调用，直观展示模型学到了什么
 # ---------------------------------------------------------------
 def visualize_spectral_attention(
-    model: SpectralSideNetwork,
+    model: nn.Module,
     x: torch.Tensor,
     band_names: list = None,
     save_path: str = None,

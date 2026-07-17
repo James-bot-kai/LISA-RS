@@ -1,6 +1,5 @@
 import argparse
 import os
-import shutil
 import sys
 import time
 from functools import partial
@@ -18,29 +17,29 @@ import torch.utils.data
 import torch.utils.data.distributed
 from torchvision import transforms
 
-# -----------------------------------------------------------------------
-# [修改] 导入你刚写的 JsonPotsdamReasoningDataset
-# 确保你的 JsonPotsdamReasoningDataset 代码在 utils/dataset_json.py 或对应文件中
-try:
-    from Npy4CJsonDataset import JsonPotsdamReasoningDataset
-except ImportError:
-    print("Error: Could not import JsonPotsdamReasoningDataset. 请检查导入路径。")
-    exit()
-
 from model.LISA_4C import LISAForCausalLM
 from model.llava import conversation as conversation_lib
 from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IMAGE_TOKEN,
                          AverageMeter, ProgressMeter, Summary, dict_to_cuda)
+from utils.LISA_4C.distributed import DistributedEvalSampler
+from utils.LISA_4C.checkpointing import (
+    is_primary,
+    latest_model_state_path,
+    save_deepspeed_checkpoint,
+)
+from utils.LISA_4C.Npy4CJsonDataset import JsonPotsdamReasoningDataset
+from utils.LISA_4C.reproducibility import save_run_config, seed_everything
+from utils.LISA_4C.defaults import (
+    DEFAULT_BASE_MODEL,
+    DEFAULT_OUTPUT_DIR,
+    DEFAULT_RUN_DIR,
+    DEFAULT_SAM_CHECKPOINT,
+    DEFAULT_VISION_TOWER,
+    add_bool_argument,
+    parse_rgb_indices,
+)
 
-# 统一评估：把 validate 换成 _spca_eval.enhanced_validate，新增 mIoU / mAcc / mF1
-# 等指标，保持与两组消融实验（no_aspp / no_sca）完全同口径。
-# 保留相对导入：本文件通常从 utils/LISA_4C 目录作为 CWD 执行。
-import os as _os_for_path
-import sys as _sys_for_path
-_THIS_DIR = _os_for_path.path.dirname(_os_for_path.path.abspath(__file__))
-if _THIS_DIR not in _sys_for_path.path:
-    _sys_for_path.path.insert(0, _THIS_DIR)
-from _spca_eval import enhanced_validate as _enhanced_validate
+from utils.LISA_4C._spca_eval import enhanced_validate as _enhanced_validate
 
 IGNORE_INDEX = -100
 IMAGE_TOKEN_INDEX = -200
@@ -49,8 +48,8 @@ IMAGE_TOKEN_INDEX = -200
 def parse_args(args):
     parser = argparse.ArgumentParser(description="LISA_4C Model Training with JSON & Resume")
     parser.add_argument("--local_rank", default=0, type=int, help="node rank")
-    parser.add_argument("--version", default="/root/autodl-tmp/LISA/weight/LISA-7B-v1")
-    parser.add_argument("--vis_save_path", default="/root/autodl-tmp/vis_outpu_spca", type=str)
+    parser.add_argument("--version", default=DEFAULT_BASE_MODEL)
+    parser.add_argument("--vis_save_path", default=os.path.join(DEFAULT_OUTPUT_DIR, "validation"), type=str)
     parser.add_argument(
         "--precision", default="bf16", type=str, choices=["fp32", "bf16", "fp16"],
     )
@@ -58,26 +57,24 @@ def parse_args(args):
     parser.add_argument("--clip_image_size", default=336, type=int, help="image size for CLIP")
     parser.add_argument("--model_max_length", default=512, type=int)
     parser.add_argument("--lora_r", default=8, type=int)
-    parser.add_argument("--vision-tower", default="/root/autodl-tmp/LISA/weight/openai/clip-vit-large-patch14-336",
+    parser.add_argument("--vision-tower", default=DEFAULT_VISION_TOWER,
                         type=str)
+    parser.add_argument("--rgb_indices", default=(0, 1, 2), type=parse_rgb_indices,
+                        help="source NPY channels used as RGB, e.g. 1,2,3 for NIR-R-G-B")
 
     # [新增] JSON 数据集路径
-    parser.add_argument("--train_json",
-                        default="/root/autodl-tmp/data/SegImage_Output_3/step2_dataset_qwen_single_turn.json", type=str,
-                        help="训练集 JSON 路径")
-    parser.add_argument("--val_json",
-                        default="/root/autodl-tmp/data/SegImage_Output/step2_dataset_qwen_single_turn.json", type=str,
-                        help="验证集 JSON 路径 (如没有可用 train 代替测跑)")
+    parser.add_argument("--train_json", required=True, type=str, help="训练集 JSON 路径")
+    parser.add_argument("--val_json", required=True, type=str, help="验证集 JSON 路径")
 
     # [修改] 分离训练集和验证集的图片根目录
-    parser.add_argument("--dataset_base_dir", default="/root/autodl-tmp/data/SegImage_Output_3/", type=str,
+    parser.add_argument("--dataset_base_dir", required=True, type=str,
                         help="训练集图片文件的根目录")
-    parser.add_argument("--val_dataset_base_dir", default="/root/autodl-tmp/data/SegImage_Output/", type=str,
+    parser.add_argument("--val_dataset_base_dir", required=True, type=str,
                         help="验证集图片文件的根目录")
 
     parser.add_argument("--sam_in_channels", default=4, type=int, help="Input channels for SAM (e.g. 4 for RGB+IR)")
 
-    parser.add_argument("--log_base_dir", default="/root/autodl-tmp/runs", type=str)
+    parser.add_argument("--log_base_dir", default=DEFAULT_RUN_DIR, type=str)
     parser.add_argument("--exp_name", default="lisa-potsdam-spca", type=str)
     parser.add_argument("--epochs", default=200, type=int)
     parser.add_argument("--steps_per_epoch", default=100, type=int)
@@ -96,20 +93,29 @@ def parse_args(args):
     parser.add_argument("--beta2", default=0.95, type=float)
     parser.add_argument("--no_eval", action="store_true", default=False)
     parser.add_argument("--eval_only", action="store_true", default=False)
-    parser.add_argument("--vision_pretrained", default="/root/autodl-tmp/LISA/weight/sam_vit_h_4b8939.pth", type=str)
+    parser.add_argument("--vision_pretrained", default=DEFAULT_SAM_CHECKPOINT, type=str)
     parser.add_argument("--out_dim", default=256, type=int)
 
     # [关键] Resume 参数
     parser.add_argument("--resume", default="", type=str,
                         help="如果你想强制指定某个上一次训练的 checkpoint 路径，填在这里")
-    parser.add_argument("--auto_resume", action="store_true", default=True,
-                        help="如果设为 True，它会自动去 log_dir 下找 ckpt 继续训练")
+    add_bool_argument(parser, "auto_resume", default=True,
+                      help="automatically resume from log_dir/exp_name/ckpt_model")
 
     parser.add_argument("--print_freq", default=1, type=int)
     parser.add_argument("--start_epoch", default=0, type=int)
-    parser.add_argument("--train_mask_decoder", action="store_true", default=True)
-    parser.add_argument("--use_mm_start_end", action="store_true", default=True)
+    add_bool_argument(parser, "train_mask_decoder", default=True, help="train the SAM mask decoder")
+    add_bool_argument(parser, "use_mm_start_end", default=True, help="use multimodal start/end tokens")
     parser.add_argument("--conv_type", default="llava_v1", type=str)
+    parser.add_argument("--seed", default=42, type=int)
+    parser.add_argument("--deterministic", action="store_true",
+                        help="request deterministic PyTorch kernels (slower)")
+
+    # ── SPCA 单独高 lr 续训专用 ────────────────────────────
+    parser.add_argument("--spca_lr_mul", default=1.0, type=float,
+                        help="SPCA 参数学习率倍率（10.0 表示用 10× lr 单独训练 SPCA）")
+    parser.add_argument("--reinit_spca", action="store_true", default=False,
+                        help="加载 ckpt 后用 xavier(gain=1.0) 重置 SPCA mlp，让它从可训练状态重启")
 
     return parser.parse_args(args)
 
@@ -220,12 +226,20 @@ def custom_collate_fn(batch, tokenizer=None, conv_type="llava_v1", use_mm_start_
 
 def main(args):
     args = parse_args(args)
+    if args.no_eval and args.eval_only:
+        raise ValueError("--no_eval and --eval_only are mutually exclusive")
+    seed_everything(args.seed, int(os.environ.get("RANK", "0")), args.deterministic)
 
     args.log_dir = os.path.join(args.log_base_dir, args.exp_name)
+    if args.auto_resume and not args.resume:
+        resume_dir = os.path.join(args.log_dir, "ckpt_model")
+        if os.path.exists(resume_dir):
+            args.resume = resume_dir
     args.log_txt_path = os.path.join(args.log_dir, "training_log.txt")
 
-    if args.local_rank == 0:
+    if is_primary():
         os.makedirs(args.log_dir, exist_ok=True)
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
         writer = SummaryWriter(args.log_dir)
         with open(args.log_txt_path, "a") as f:
             f.write(f"\n========== Start/Resume Training: {args.exp_name} ==========\n")
@@ -271,7 +285,7 @@ def main(args):
 
     model.get_model().initialize_vision_modules(model.get_model().config)
     vision_tower = model.get_model().get_vision_tower()
-    vision_tower.to(dtype=torch_dtype, device=args.local_rank)
+    vision_tower.to(dtype=torch_dtype, device=torch.device("cuda", args.local_rank))
 
     if not args.eval_only:
         model.get_model().initialize_lisa_modules(model.get_model().config)
@@ -310,8 +324,69 @@ def main(args):
                 "spectral_attn"]):
             p.requires_grad = True
 
-    world_size = torch.cuda.device_count()
-    args.distributed = world_size > 1
+    # ─────────────────────────────────────────────────────────────
+    # 关键：SPCA 高 lr 续训时，提前手动加载模型权重 + 重置 SPCA
+    #   原因：DeepSpeed bf16 ZeRO-2 的 load_checkpoint 即使 load_module_only=True
+    #         也会试图读 optimizer state 来恢复 fp32 master，导致 param_group
+    #         形状校验失败。所以我们绕过 DS 的 ckpt 机制，直接 torch.load。
+    # ─────────────────────────────────────────────────────────────
+    if args.spca_lr_mul != 1.0 and args.resume:
+        ckpt_file = latest_model_state_path(args.resume)
+        if ckpt_file:
+            args.warm_start_checkpoint = ckpt_file
+            if is_primary():
+                print(f"★ 先移动模型到 GPU 释放 CPU RAM...")
+            # 先把模型移到 GPU，腾出 CPU 内存给 torch.load
+            model = model.to(torch.device("cuda", args.local_rank))
+            if is_primary():
+                print(f"★ 手动加载模型权重: {ckpt_file}")
+            loaded = torch.load(ckpt_file, map_location="cpu")
+            if isinstance(loaded, dict) and "module" in loaded:
+                loaded = loaded["module"]
+            if not isinstance(loaded, dict):
+                raise TypeError("warm-start checkpoint does not contain a state dictionary")
+            matched = set(model.state_dict()).intersection(loaded)
+            if not any("side_network.spectral_attn" in key for key in matched):
+                raise RuntimeError("warm-start checkpoint is incompatible with the LISA-RS model")
+            missing, unexpected = model.load_state_dict(loaded, strict=False)
+            del loaded
+            # 把模型移回 CPU，等 DeepSpeed 接管
+            model = model.cpu()
+            if is_primary():
+                print(
+                    f"   state_dict 加载完毕: matched={len(matched)}, "
+                    f"missing={len(missing)}, unexpected={len(unexpected)}"
+                )
+                if len(unexpected) > 0:
+                    print(f"   sample unexpected: {unexpected[0]}")
+
+            # 检查 SPCA 是否真的被加载（abs.mean 应该 ≈ 0.052 if it's the old ckpt）
+            for n, p in model.named_parameters():
+                if is_primary() and "spectral_attn.mlp.0.weight" in n:
+                    print(f"   ★ 加载后 SPCA mlp[0].weight abs.mean = {p.float().abs().mean().item():.5f}")
+                    break
+
+            # 这里就重置 SPCA，避免后面 deepspeed load_checkpoint 再覆盖
+            if args.reinit_spca:
+                import torch.nn as _nn
+                n_reset = 0
+                for name, m in model.named_modules():
+                    if name.endswith("spectral_attn") and hasattr(m, "mlp"):
+                        for sub in m.mlp.modules():
+                            if isinstance(sub, _nn.Linear):
+                                _nn.init.xavier_uniform_(sub.weight, gain=1.0)
+                                _nn.init.constant_(sub.bias, 0.0)
+                                n_reset += 1
+                if is_primary():
+                    print(f"   ★ 已重置 {n_reset} 个 SPCA Linear 层 (xavier gain=1.0, bias=0)")
+
+            # 阻止后面 DeepSpeed 的 load_checkpoint 和重复 reinit
+            args.resume = ""
+            args.auto_resume = False
+            args.reinit_spca = False   # 已在此处 reset，避免 DS init 后再 reset 一次
+        else:
+            if is_primary():
+                print(f"⚠ 没在 {args.resume} 找到 mp_rank_00_model_states.pt，回退到 DeepSpeed 加载")
 
     print(f"Initializing Train Dataset from JSON: {args.train_json}")
     train_dataset = JsonPotsdamReasoningDataset(
@@ -321,7 +396,7 @@ def main(args):
         vision_tower=args.vision_tower,
         image_size=args.image_size,
         clip_image_size=args.clip_image_size,
-        rgb_indices=[0, 1, 2]  # 确保这与你的 NPY 通道顺序一致！
+        rgb_indices=args.rgb_indices,
     )
 
     if not args.no_eval:
@@ -333,7 +408,7 @@ def main(args):
             vision_tower=args.vision_tower,
             image_size=args.image_size,
             clip_image_size=args.clip_image_size,
-            rgb_indices=[0, 1, 2]
+            rgb_indices=args.rgb_indices,
         )
         print(f"Training with {len(train_dataset)} examples and validating with {len(val_dataset)} examples.")
     else:
@@ -355,7 +430,7 @@ def main(args):
     }
 
     # 在训练开始前，打印可训练参数的统计信息
-    if args.local_rank == 0:
+    if is_primary():
         print("\n========== 可训练参数检查 ==========")
         trainable_params = []
         frozen_params = []
@@ -382,12 +457,76 @@ def main(args):
             print(f"  [已激活] {n}: {size:,}")
         print("=====================================\n")
 
+    # ────────────────────────────────────────────────────────
+    # SPCA 单独 lr：把 trainable params 分两组，spectral_attn 单独一组
+    # ────────────────────────────────────────────────────────
+    if args.spca_lr_mul != 1.0:
+        spca_params, other_params = [], []
+        for n, p in model.named_parameters():
+            if not p.requires_grad:
+                continue
+            if "spectral_attn" in n:
+                spca_params.append(p)
+            else:
+                other_params.append(p)
+        if is_primary():
+            print(f"\n★ SPCA 高 lr 训练模式：")
+            print(f"  spca_params:  {len(spca_params)} 个张量,  lr = {args.lr * args.spca_lr_mul}")
+            print(f"  other_params: {len(other_params)} 个张量,  lr = {args.lr}")
+        model_params_for_ds = [
+            {"params": other_params,  "lr": args.lr},
+            {"params": spca_params,   "lr": args.lr * args.spca_lr_mul},
+        ]
+    else:
+        model_params_for_ds = list(model.parameters())
+
     model_engine, optimizer, train_loader, scheduler = deepspeed.initialize(
-        model=model, model_parameters=model.parameters(), training_data=train_dataset,
+        model=model, model_parameters=model_params_for_ds, training_data=train_dataset,
         collate_fn=partial(custom_collate_fn, tokenizer=tokenizer, conv_type=args.conv_type,
                            use_mm_start_end=args.use_mm_start_end, local_rank=args.local_rank),
         config=ds_config,
     )
+    args.distributed = (
+        torch.distributed.is_available()
+        and torch.distributed.is_initialized()
+        and torch.distributed.get_world_size() > 1
+    )
+
+    # Keep optimizer and scheduler parameter groups identical on every rank.
+    underlying = optimizer.optimizer if hasattr(optimizer, "optimizer") else optimizer
+    if is_primary():
+        print("\n" + "★" * 60)
+        print("DeepSpeed 初始化后的实际 param_groups 和 lr：")
+        for gi, group in enumerate(underlying.param_groups):
+            n_params = sum(p.numel() for p in group["params"])
+            print(f"  group {gi}: lr={group['lr']:.6g}  params={len(group['params'])}  total_numel={n_params:,}")
+
+    # DeepSpeed's scheduler otherwise flattens both groups to one max LR.
+    if args.spca_lr_mul != 1.0 and len(underlying.param_groups) >= 2:
+        spca_target_lr = args.lr * args.spca_lr_mul
+        underlying.param_groups[1]["lr"] = spca_target_lr
+        for attr in ("max_lrs", "warmup_max_lrs"):
+            if hasattr(scheduler, attr):
+                lrs = getattr(scheduler, attr)
+                while len(lrs) < 2:
+                    lrs.append(spca_target_lr)
+                lrs[1] = spca_target_lr
+                if is_primary():
+                    print(f"  ✓ 已设置 scheduler.{attr} = {lrs}")
+        if hasattr(scheduler, "base_lrs"):
+            while len(scheduler.base_lrs) < 2:
+                scheduler.base_lrs.append(spca_target_lr)
+            scheduler.base_lrs[1] = spca_target_lr
+            if is_primary():
+                print(f"  ✓ 已设置 scheduler.base_lrs = {scheduler.base_lrs}")
+        if hasattr(scheduler, "min_lrs"):
+            while len(scheduler.min_lrs) < 2:
+                scheduler.min_lrs.append(0.0)
+        if is_primary():
+            print(f"  ✓ SPCA group 实际 lr = {underlying.param_groups[1]['lr']:.6g}")
+
+    if is_primary():
+        print("★" * 60 + "\n")
 
     # ==========================================================
     # [强化] 断点续训 (Resume Training) 逻辑
@@ -396,21 +535,63 @@ def main(args):
         resume_dir = os.path.join(args.log_dir, "ckpt_model")
         if os.path.exists(resume_dir):
             args.resume = resume_dir
+    if is_primary():
+        save_run_config(args, os.path.join(args.log_dir, "config.json"))
 
+    resume_best_score, resume_best_ciou = -1.0, 0.0
     if args.resume:
-        print(f"尝试从 {args.resume} 恢复训练权重和优化器状态...")
+        # SPCA 高 lr 续训：必须只加载模型权重，不加载旧优化器/scheduler
+        #   旧 optimizer 状态没有 SPCA 单独的 param group，且 scheduler lr 在衰减末期
+        module_only = (args.spca_lr_mul != 1.0)
+        print(f"尝试从 {args.resume} 恢复训练权重"
+              + ("（仅模型权重，重新开始优化器）" if module_only else "（包含优化器+scheduler）") + " ...")
         try:
-            load_path, client_state = model_engine.load_checkpoint(args.resume, load_module_strict=False)
-            with open(os.path.join(args.resume, "latest"), "r") as f:
-                ckpt_dir = f.readlines()[0].strip()
-            args.start_epoch = (int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch)
-            print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
+            load_path, client_state = model_engine.load_checkpoint(
+                args.resume,
+                load_module_strict=False,
+                load_optimizer_states=not module_only,
+                load_lr_scheduler_states=not module_only,
+                load_module_only=module_only,
+            )
+            if module_only:
+                args.start_epoch = 0
+                print(f"✅ 已加载模型权重，optimizer/scheduler 全新启动。从 Epoch 0 训练。")
+            else:
+                client_state = client_state or {}
+                if "epoch" in client_state:
+                    args.start_epoch = int(client_state["epoch"]) + 1
+                else:
+                    with open(os.path.join(args.resume, "latest"), "r") as f:
+                        ckpt_dir = f.readlines()[0].strip()
+                    args.start_epoch = int(ckpt_dir.replace("global_step", "")) // args.steps_per_epoch
+                resume_best_score = float(client_state.get("best_giou", -1.0))
+                resume_best_ciou = float(client_state.get("best_ciou", 0.0))
+                print(f"✅ 成功加载 Checkpoint！将从 Epoch {args.start_epoch} 继续训练。")
         except Exception as e:
             print(f"⚠️ 恢复训练失败 (可能是找不到 checkpoint 文件): {e}\n模型将从 Epoch 0 重新开始训练。")
             args.start_epoch = 0
 
+    # ────────────────────────────────────────────────────────
+    # 续训专用：重置 SPCA 权重为 xavier(gain=1.0)
+    # 必须在 load_checkpoint 之后调用，否则会被 ckpt 覆盖回去
+    # ────────────────────────────────────────────────────────
+    if args.reinit_spca:
+        import torch.nn as _nn
+        n_reset = 0
+        # 通过 PEFT 包装拿到底层 LISA
+        unwrapped = model_engine.module
+        for name, m in unwrapped.named_modules():
+            if name.endswith("spectral_attn") and hasattr(m, "mlp"):
+                for sub in m.mlp.modules():
+                    if isinstance(sub, _nn.Linear):
+                        _nn.init.xavier_uniform_(sub.weight, gain=1.0)
+                        _nn.init.constant_(sub.bias, 0.0)
+                        n_reset += 1
+        if is_primary():
+            print(f"★ 已重置 {n_reset} 个 SPCA Linear 层（xavier_uniform, gain=1.0, bias=0）")
+
     if val_dataset is not None:
-        val_sampler = torch.utils.data.distributed.DistributedSampler(val_dataset, shuffle=False, drop_last=False)
+        val_sampler = DistributedEvalSampler(val_dataset)
         val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.val_batch_size, shuffle=False,
                                                  num_workers=args.workers, sampler=val_sampler,
                                                  collate_fn=partial(custom_collate_fn, tokenizer=tokenizer,
@@ -419,11 +600,13 @@ def main(args):
                                                                     local_rank=args.local_rank))
 
     train_iter = iter(train_loader)
-    best_score, cur_ciou = 0.0, 0.0
+    best_score, cur_ciou = resume_best_score, resume_best_ciou
 
     if args.eval_only:
         giou, ciou = validate(val_loader, model_engine, args.start_epoch, writer, args)
-        exit()
+        if writer is not None:
+            writer.close()
+        return
 
     for epoch in range(args.start_epoch, args.epochs):
         # ======================================================
@@ -442,23 +625,37 @@ def main(args):
             best_score = max(giou, best_score)
             cur_ciou = ciou if is_best else cur_ciou
 
-            if args.local_rank == 0:
-                if writer is not None:
-                    writer.add_scalar("val/gIoU", giou, epoch)
-                    writer.add_scalar("val/cIoU", ciou, epoch)
+            if is_primary():
                 val_log_msg = f"\n*** Epoch {epoch} Validation ***\n" f"Current gIoU: {giou:.4f} | Current cIoU: {ciou:.4f}\n" f"Best gIoU so far: {best_score:.4f} | Best cIoU so far: {cur_ciou:.4f}\n" f"********************************\n\n"
                 with open(args.log_txt_path, "a") as f:
                     f.write(val_log_msg)
 
-                save_dir = os.path.join(args.log_dir, "ckpt_model")
-                if args.local_rank == 0:
-                    if is_best:
-                        torch.save({"epoch": epoch},
-                                   os.path.join(args.log_dir, f"meta_log_giou{best_score:.3f}_ciou{cur_ciou:.3f}.pth"))
-                    if os.path.exists(save_dir): shutil.rmtree(save_dir)
+            checkpoint_state = {
+                "epoch": epoch,
+                "best_giou": best_score,
+                "best_ciou": cur_ciou,
+                "selection_metric": "gIoU",
+            }
+            save_deepspeed_checkpoint(
+                model_engine,
+                os.path.join(args.log_dir, "ckpt_model"),
+                checkpoint_state,
+            )
+            if is_best:
+                save_deepspeed_checkpoint(
+                    model_engine,
+                    os.path.join(args.log_dir, "best_model"),
+                    checkpoint_state,
+                )
+        else:
+            save_deepspeed_checkpoint(
+                model_engine,
+                os.path.join(args.log_dir, "ckpt_model"),
+                {"epoch": epoch, "selection_metric": None},
+            )
 
-                torch.distributed.barrier()
-                model_engine.save_checkpoint(save_dir)
+    if writer is not None:
+        writer.close()
 
 
 def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
@@ -479,7 +676,7 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
         if grad_output[0] is not None:
             side_grad_norm[0] = grad_output[0].data.norm(2).item()
 
-    if args.local_rank == 0:
+    if is_primary():
         try:
             img_encoder = None
             for name, module in model.named_modules():
@@ -529,7 +726,7 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
                 input_dict["images"], input_dict["images_clip"] = input_dict["images"].float(), input_dict[
                     "images_clip"].float()
 
-            if args.local_rank == 0 and global_step == 0 and i == 0:
+            if is_primary() and global_step == 0 and i == 0:
                 try:
                     sample_img = input_dict["images"][0].float()
                     ch_means = sample_img.mean(dim=(1, 2)).detach().cpu().numpy()
@@ -570,7 +767,7 @@ def train(train_loader, model, epoch, scheduler, writer, train_iter, args):
                 mask_dice_losses.all_reduce()
                 mask_losses.all_reduce()
 
-            if args.local_rank == 0:
+            if is_primary():
                 avg_mag = 0.0
                 try:
                     img_encoder = None

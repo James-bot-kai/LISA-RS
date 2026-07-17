@@ -1,9 +1,9 @@
 """
-消融实验模型：LISA_4C 去掉 ASPP (Atrous Spatial Pyramid Pooling)。
+兼容性消融模型：LISA_4C 去掉 MSSB (Multi-Scale Spectral Block)。
 
 与原始 LISA_4C 的唯一区别：
-    SpectralSideNetwork 中的 self.aspp 被替换为 nn.Identity，
-    即旁路不再做多尺度空洞卷积，只保留 spectral_attn + stem + final_proj。
+    SpectralSideNetwork 中的 self.multi_scale_spectral 被替换为 nn.Identity，
+    即旁路不再做多尺度光谱建模，只保留 spectral_attn + stem + final_proj。
 
 其他所有组件（SAM、LLaVA、GatedFusion、SpectralChannelAttention、Mask Decoder、
 Loss 计算、evaluate 可视化钩子等）均继承自 model.LISA_4C，保持完全一致，
@@ -23,19 +23,19 @@ from .llava.model.language_model.llava_llama import (
 
 
 class LisaMetaModelNoASPP(_BaseLisaMetaModel):
-    """在基类完成模块初始化后，用 Identity 替换掉 ASPP。"""
+    """旧类名保留用于 checkpoint 兼容；实际消融的是当前 MSSB 模块。"""
 
     def initialize_lisa_modules(self, config):
         super().initialize_lisa_modules(config)
 
-        # 消融：去掉 ASPP 多尺度分支
-        self.visual_model.image_encoder.side_network.aspp = nn.Identity()
+        # 消融：去掉当前实现中的 MSSB 多尺度分支。
+        self.visual_model.image_encoder.side_network.multi_scale_spectral = nn.Identity()
 
         # 替换后重新确保旁路参数可训练
         for param in self.visual_model.image_encoder.side_network.parameters():
             param.requires_grad = True
 
-        print("[Ablation-NoASPP] ASPP module replaced with nn.Identity.")
+        print("[Ablation-NoMSSB] multi_scale_spectral replaced with nn.Identity.")
 
 
 class LisaModelNoASPP(LisaMetaModelNoASPP, LlavaLlamaModel):
@@ -72,7 +72,7 @@ class LISAForCausalLMNoASPP(_BaseLISAForCausalLM):
         if not hasattr(config, "train_mask_decoder"):
             config.mm_use_im_start_end = kwargs.pop("use_mm_start_end", True)
             config.mm_vision_tower = kwargs.get(
-                "vision_tower", "openai/clip-vit-large-patch14"
+                "vision_tower", "openai/clip-vit-large-patch14-336"
             )
         else:
             config.mm_vision_tower = config.vision_tower

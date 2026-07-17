@@ -170,7 +170,7 @@ def main():
                     pred_mask = pred_mask[0]
 
                 # 确保变成纯净的 0 和 1
-                pred_mask = (pred_mask > 0.5).astype(np.float32)
+                pred_mask = (pred_mask > 0).astype(np.float32)
 
                 # 2. 确保 Mask 尺寸和底图完全对齐
                 H, W = rgb_base.shape[:2]

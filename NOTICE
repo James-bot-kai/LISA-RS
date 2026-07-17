@@ -1,0 +1,10 @@
+LISA-RS
+
+This repository contains modifications and extensions of LISA: Reasoning
+Segmentation via Large Language Model, originally distributed under the
+Apache License 2.0 by its authors and contributors:
+https://github.com/JIA-Lab-research/LISA
+
+The vendored Segment Anything and LLaVA-derived components retain their
+original notices and license headers. Model checkpoints and datasets are not
+covered by this repository's software license; consult their respective terms.

@@ -2,62 +2,11 @@ from typing import List
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from transformers import BitsAndBytesConfig, CLIPVisionModel
-
-from utils.utils import (DEFAULT_IM_END_TOKEN, DEFAULT_IM_START_TOKEN,
-                         DEFAULT_IMAGE_PATCH_TOKEN)
 
 from .llava.model.language_model.llava_llama import (LlavaLlamaForCausalLM,
                                                      LlavaLlamaModel)
+from .segmentation_losses import dice_loss, sigmoid_ce_loss
 from .segment_anything import build_sam_vit_h
-from utils.rs_aca import RS_ACA
-
-
-def dice_loss(
-    inputs: torch.Tensor,
-    targets: torch.Tensor,
-    num_masks: float,
-    scale=1000,  # 100000.0,
-    eps=1e-6,
-):
-    """
-    Compute the DICE loss, similar to generalized IOU for masks
-    Args:
-        inputs: A float tensor of arbitrary shape.
-                The predictions for each example.
-        targets: A float tensor with the same shape as inputs. Stores the binary
-                 classification label for each element in inputs
-                (0 for the negative class and 1 for the positive class).
-    """
-    inputs = inputs.sigmoid()
-    inputs = inputs.flatten(1, 2)
-    targets = targets.flatten(1, 2)
-    numerator = 2 * (inputs / scale * targets).sum(-1)
-    denominator = (inputs / scale).sum(-1) + (targets / scale).sum(-1)
-    loss = 1 - (numerator + eps) / (denominator + eps)
-    loss = loss.sum() / (num_masks + 1e-8)
-    return loss
-
-
-def sigmoid_ce_loss(
-    inputs: torch.Tensor,
-    targets: torch.Tensor,
-    num_masks: float,
-):
-    """
-    Args:
-        inputs: A float tensor of arbitrary shape.
-                The predictions for each example.
-        targets: A float tensor with the same shape as inputs. Stores the binary
-                 classification label for each element in inputs
-                (0 for the negative class and 1 for the positive class).
-    Returns:
-        Loss tensor
-    """
-    loss = F.binary_cross_entropy_with_logits(inputs, targets, reduction="none")
-    loss = loss.flatten(1, 2).mean(1).sum() / (num_masks + 1e-8)
-    return loss
 
 
 class LisaMetaModel:
@@ -76,7 +25,7 @@ class LisaMetaModel:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
         else:
             self.vision_pretrained = kwargs.get("vision_pretrained", None)
-            self.initialize_lisa_modules(self.config)
+            # 不在 init 时扩展 4ch（加载 3ch 权重后再由训练脚本手动扩展）
 
     def initialize_lisa_modules(self, config):
         self.visual_model = build_sam_vit_h(self.vision_pretrained)
@@ -160,7 +109,7 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
             config.mm_use_im_start_end = kwargs.pop("use_mm_start_end", True)
             #设置视觉塔
             config.mm_vision_tower = kwargs.get(
-                "vision_tower", "/root/autodl-tmp/LISA/weight/openai/clip-vit-large-patch14-336"
+                "vision_tower", "openai/clip-vit-large-patch14-336"
             )
         else:
             config.mm_vision_tower = config.vision_tower
@@ -252,14 +201,25 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
         seg_token_mask = torch.cat(
             [
                 seg_token_mask,
-                torch.zeros((seg_token_mask.shape[0], 1)).bool().cuda(),
+                torch.zeros(
+                    (seg_token_mask.shape[0], 1),
+                    dtype=torch.bool,
+                    device=seg_token_mask.device,
+                ),
             ],
             dim=1,
         )
         # hack for IMAGE_TOKEN_INDEX (we suppose that there is only one image, and it is in the front)
         # 由于LLaVA模型会在输入序列前面添加图像token（默认255个），这里在seg_token_mask前面补255个0，这个地方可能会有问题，可能不是255
         seg_token_mask = torch.cat(
-            [torch.zeros((seg_token_mask.shape[0], 255)).bool().cuda(), seg_token_mask],
+            [
+                torch.zeros(
+                    (seg_token_mask.shape[0], 255),
+                    dtype=torch.bool,
+                    device=seg_token_mask.device,
+                ),
+                seg_token_mask,
+            ],
             dim=1,
         )
 
@@ -326,15 +286,13 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
                 pad = torch.zeros((seg_token_mask.shape[0], diff), dtype=torch.bool, device=seg_token_mask.device)
                 seg_token_mask = torch.cat([pad, seg_token_mask], dim=1)
             elif diff < 0:
-                seg_token_mask = seg_token_mask[:, diff:]
+                seg_token_mask = seg_token_mask[:, :last_hidden_state.shape[1]]
 
         pred_embeddings = last_hidden_state[seg_token_mask]
         seg_token_counts = seg_token_mask.int().sum(-1)  # [bs, ]
 
         seg_token_offset = seg_token_counts.cumsum(-1)
-        seg_token_offset = torch.cat(
-            [torch.zeros(1).long().cuda(), seg_token_offset], dim=0
-        )
+        seg_token_offset = torch.cat([seg_token_offset.new_zeros(1), seg_token_offset], dim=0)
 
         seg_token_offset = seg_token_offset[offset]
 
@@ -347,6 +305,11 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
         multimask_output = False
         pred_masks = []
         for i in range(len(pred_embeddings)):
+            if pred_embeddings[i].shape[0] == 0:
+                pred_masks.append(
+                    image_embeddings.new_zeros((1, *label_list[i].shape[-2:]))
+                )
+                continue
             (
                 sparse_embeddings,
                 dense_embeddings,
@@ -478,6 +441,11 @@ class LISAForCausalLM(LlavaLlamaForCausalLM):
             multimask_output = False
             pred_masks = []
             for i in range(len(pred_embeddings)):
+                if pred_embeddings[i].shape[0] == 0:
+                    pred_masks.append(
+                        image_embeddings.new_zeros((1, *original_size_list[i]))
+                    )
+                    continue
                 (
                     sparse_embeddings,
                     dense_embeddings,

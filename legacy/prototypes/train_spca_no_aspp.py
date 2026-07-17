@@ -20,19 +20,11 @@
         --epochs 200 --batch_size 2
 """
 
-import os
 import sys
 
-# 为了让 `import train_spca` 和 `from _spca_eval import ...`
-# 都能在当前目录下解析，把本文件所在目录加到 sys.path 最前面。
-_HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
-
-import train_spca  # noqa: E402
-from _spca_eval import enhanced_validate  # noqa: E402
-
-from model.LISA_4C_no_aspp import LISAForCausalLMNoASPP  # noqa: E402
+from utils.LISA_4C import train_spca
+from utils.LISA_4C._spca_eval import enhanced_validate
+from model.LISA_4C_no_aspp import LISAForCausalLMNoASPP
 
 
 # ---- 运行期替换 ----
