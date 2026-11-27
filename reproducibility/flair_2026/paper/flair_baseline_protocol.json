@@ -1,0 +1,53 @@
+{
+  "created_date": "2026-11-25",
+  "formal_runs": 6,
+  "methods": [
+    "sam-lora-r64",
+    "sam-adapter"
+  ],
+  "seeds": [
+    42,
+    123,
+    3407
+  ],
+  "optimizer_updates_per_run": 22208,
+  "train_queries": 44416,
+  "development_queries": 1600,
+  "test_queries": 42398,
+  "checkpoint_criterion": "highest development gIoU every 2776 updates; fixed before test",
+  "rank_rule": "SAM-LoRA r64 carried over from completed Potsdam development comparison; no FLAIR test selection",
+  "image_parameters": {
+    "sam-lora-r64": 11797760,
+    "sam-adapter": 1509200
+  },
+  "generation": {
+    "models": [
+      "semantic_full",
+      "semantic_direct4"
+    ],
+    "seed": 42,
+    "test_queries_per_model": 42398,
+    "training_required": false,
+    "max_new_tokens": 128,
+    "decode": "greedy, 1 beam",
+    "failure_policy": "missing or multiple SEG receives empty predicted mask; all queries retained"
+  },
+  "reused_complete_training": [
+    "full seed42/123/3407",
+    "Direct 4-ch seed42/123/3407"
+  ],
+  "deferred": [
+    "ordinary bypass",
+    "Potsdam spatial extension",
+    "new independent spatial human review"
+  ],
+  "gpu_assignment": {
+    "sam-lora-r64": 0,
+    "sam-adapter": 1
+  },
+  "source_version": "v2",
+  "audited_container_image": "sha256:47507a8dfcd1e268b11d924a1f3f264fea4d249afe66c0ecb2e0f07374b21ce7",
+  "coordinator": "coordinate_baselines_v3.py",
+  "reference_evaluator": "evaluate_baseline_engine.py",
+  "reference_evaluation_optimizer_updates": 0
+}

@@ -1,0 +1,13 @@
+dataset,method,seed,selected_update,completed_updates
+FLAIR category,Spectral-LISA,42,22208,22208
+FLAIR category,Spectral-LISA,123,22208,22208
+FLAIR category,Spectral-LISA,3407,22208,22208
+FLAIR category,Direct 4-ch,42,22208,22208
+FLAIR category,Direct 4-ch,123,22208,22208
+FLAIR category,Direct 4-ch,3407,22208,22208
+FLAIR category,SAM-LoRA r64,42,22208,22208
+FLAIR category,SAM-LoRA r64,123,22208,22208
+FLAIR category,SAM-LoRA r64,3407,22208,22208
+FLAIR category,SAM-Adapter,42,22208,22208
+FLAIR category,SAM-Adapter,123,22208,22208
+FLAIR category,SAM-Adapter,3407,22208,22208

@@ -1,5 +1,10 @@
 # Reproduction guide
 
+For the revised manuscript's FLAIR four-method experiments, use the
+[November 2026 reproduction guide](../reproducibility/flair_2026/README.md).
+The unified data archive is [10.5281/zenodo.24563286](https://doi.org/10.5281/zenodo.24563286).
+The older examples below do not replace the fixed FLAIR experiment protocol.
+
 ## Reference environment
 
 - Linux

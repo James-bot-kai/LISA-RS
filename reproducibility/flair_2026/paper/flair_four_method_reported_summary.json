@@ -1,0 +1,79 @@
+{
+  "unit": "percent",
+  "seeds": [
+    42,
+    123,
+    3407
+  ],
+  "test_queries": 42398,
+  "methods": {
+    "direct4": {
+      "display_name": "Direct 4-ch",
+      "metrics_percent": {
+        "gIoU": {
+          "mean": 58.78,
+          "sample_sd": 0.15
+        },
+        "cIoU": {
+          "mean": 64.81,
+          "sample_sd": 0.12
+        },
+        "mIoU": {
+          "mean": 67.57,
+          "sample_sd": 0.14
+        }
+      }
+    },
+    "sam_adapter": {
+      "display_name": "SAM-Adapter",
+      "metrics_percent": {
+        "gIoU": {
+          "mean": 58.11,
+          "sample_sd": 0.1
+        },
+        "cIoU": {
+          "mean": 64.27,
+          "sample_sd": 0.1
+        },
+        "mIoU": {
+          "mean": 66.98,
+          "sample_sd": 0.13
+        }
+      }
+    },
+    "sam_lora": {
+      "display_name": "SAM-LoRA r64",
+      "metrics_percent": {
+        "gIoU": {
+          "mean": 61.75,
+          "sample_sd": 0.13
+        },
+        "cIoU": {
+          "mean": 65.95,
+          "sample_sd": 0.28
+        },
+        "mIoU": {
+          "mean": 69.12,
+          "sample_sd": 0.21
+        }
+      }
+    },
+    "full": {
+      "display_name": "Spectral-LISA",
+      "metrics_percent": {
+        "gIoU": {
+          "mean": 61.86,
+          "sample_sd": 0.15
+        },
+        "cIoU": {
+          "mean": 67.84,
+          "sample_sd": 0.2
+        },
+        "mIoU": {
+          "mean": 70.89,
+          "sample_sd": 0.17
+        }
+      }
+    }
+  }
+}

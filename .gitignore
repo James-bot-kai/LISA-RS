@@ -231,3 +231,6 @@ imgs/
 flagged/
 
 .DS_Store
+
+# Verified, locally assembled reproduction runtimes
+reproducibility/flair_2026/.runtime/

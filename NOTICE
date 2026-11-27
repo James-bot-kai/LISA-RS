@@ -8,3 +8,9 @@ https://github.com/JIA-Lab-research/LISA
 The vendored Segment Anything and LLaVA-derived components retain their
 original notices and license headers. Model checkpoints and datasets are not
 covered by this repository's software license; consult their respective terms.
+
+The FLAIR reproduction snapshots include SAM-Adapter components from
+https://github.com/tianrun-chen/SAM-Adapter-PyTorch at commit
+041277f864ab0af43a580053089bda09ade6bbb6, under the MIT License.
+Copyright (c) 2023 tianrun-chen. The complete upstream license is retained
+beside each vendored copy under reproducibility/flair_2026/overlays/.

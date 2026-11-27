@@ -1,0 +1,62 @@
+{
+  "flair-mainline-full-s42-onepass": {
+    "config": {
+      "batch_size": 1,
+      "grad_accumulation_steps": 2,
+      "val_batch_size": 1,
+      "lr": 3e-05,
+      "beta1": 0.9,
+      "beta2": 0.95,
+      "precision": "bf16",
+      "image_size": 1024,
+      "clip_image_size": 336,
+      "model_max_length": 512,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "lora_dropout": 0.05,
+      "lora_target_modules": "q_proj,v_proj",
+      "ce_loss_weight": 1.0,
+      "bce_loss_weight": 0.5,
+      "dice_loss_weight": 1.0,
+      "nir_mode": "real",
+      "rgb_indices": [
+        0,
+        1,
+        2
+      ],
+      "epochs": 64,
+      "steps_per_epoch": 347,
+      "eval_every": 8
+    }
+  },
+  "flair-mainline-native4-b2-s42-onepass": {
+    "config": {
+      "batch_size": 1,
+      "grad_accumulation_steps": 2,
+      "val_batch_size": 1,
+      "lr": 3e-05,
+      "beta1": 0.9,
+      "beta2": 0.95,
+      "precision": "bf16",
+      "image_size": 1024,
+      "clip_image_size": 336,
+      "model_max_length": 512,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "lora_dropout": 0.05,
+      "lora_target_modules": "q_proj,v_proj",
+      "ce_loss_weight": 1.0,
+      "bce_loss_weight": 0.5,
+      "dice_loss_weight": 1.0,
+      "nir_mode": "real",
+      "rgb_indices": [
+        0,
+        1,
+        2
+      ],
+      "epochs": 64,
+      "steps_per_epoch": 347,
+      "eval_every": 8
+    }
+  }
+}

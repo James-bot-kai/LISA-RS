@@ -1,0 +1,27 @@
+{
+  "Potsdam-Reasoning": {
+    "model": "qwen-vl-max",
+    "temperature": 0.7,
+    "direct_templates": 4,
+    "configured_direct_fraction": 0.3,
+    "maximum_attempts_per_run": 3
+  },
+  "FLAIR-Reasoning": {
+    "unique_prompts": 48,
+    "all_category_queries_match_retained_bank": true,
+    "generator": {
+      "base_url": "https://<workspace-id>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      "counts_per_class": {
+        "explicit_short": 4,
+        "implicit_descriptive": 8
+      },
+      "images_sent": false,
+      "model": "qwen-plus",
+      "profile": "potsdam-like",
+      "provider": "DashScope OpenAI-compatible API",
+      "temperature": 0.4,
+      "workspace_id_redacted": true
+    },
+    "spatial_prompts": "fixed axis-specific templates, no new API calls"
+  }
+}

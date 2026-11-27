@@ -1,0 +1,21 @@
+{
+  "doi": "10.5281/zenodo.24563286",
+  "sampler_order_sha256": "0c18d0b1260c2d8c40ef910a3710d7fa5f63064b85f83fa8b57a2a45f525ecd3",
+  "splits": {
+    "train": {
+      "file": "original_manifests/category_train.json",
+      "sha256": "328b8f38512df09105db6c7de30626a1daf6686d603289a3e249963b5d83e821",
+      "queries": 44416
+    },
+    "validation": {
+      "file": "original_manifests/category_dev.json",
+      "sha256": "fe3013e62c9c9c1c918c91881e1e9773bb881086a650f8f9fad863e60b29a66a",
+      "queries": 1600
+    },
+    "test": {
+      "file": "original_manifests/category_test.json",
+      "sha256": "b887a77baeeb7c11f58fa9e17e5bc99477b722f085273b7291583c28ac84a2cf",
+      "queries": 42398
+    }
+  }
+}

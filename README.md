@@ -2,17 +2,41 @@
 
 Official PyTorch implementation of:
 
-**Spectral-LISA: Spectral Side-Tuning for Reasoning-Oriented RGB–NIR Remote-Sensing Segmentation**
+**Spectral-LISA: Cross-Depth Multispectral Adaptation for Language-Guided Remote-Sensing Segmentation**
 
-Mingcan Cui<sup>1</sup>, Yanxin He<sup>1</sup>, Sihang Huang<sup>1</sup>, Yixuan Zhao<sup>1</sup>, Yongqi Pang<sup>1</sup>, and Xiaohui Su<sup>1,2,*</sup>
+Mingcan Cui<sup>1,2</sup>, Yingze Tian<sup>3</sup>, Yanxin He<sup>1,2</sup>, Sihang Huang<sup>1,2</sup>, Yixuan Zhao<sup>1,2</sup>, Yongqi Pang<sup>1,2</sup>, and Xiaohui Su<sup>1,2,*</sup>
 
 <sup>1</sup> School of Information Science and Technology, Beijing Forestry University, Beijing 100083, China<br>
 <sup>2</sup> Key Laboratory of Smart National Park in Hebei Province, Beijing 100083, China<br>
+<sup>3</sup> Sichuan Forestry and Grassland Survey and Planning Institute, Chengdu 610081, China<br>
 <sup>*</sup> Corresponding author
 
 Spectral-LISA is a language-guided remote-sensing segmentation model that extends [LISA](https://github.com/JIA-Lab-research/LISA) from RGB images to four-channel RGB+NIR imagery.
 
-> The venue, paper/project URLs, pretrained Spectral-LISA checkpoints, and final result tables will be added before the public paper release.
+## November 2026 reproduction update
+
+The [FLAIR reproduction guide](reproducibility/flair_2026/README.md) contains the
+executed source snapshots, four-method training commands, independent-test and
+autonomous-generation evaluators, fixed configurations, and checkpoint identifiers.
+Use those entry points for the revised manuscript's FLAIR category experiments.
+The root commands below retain the earlier general interface.
+
+The unified **Potsdam-Reasoning and FLAIR-Reasoning** dataset is available at
+[Zenodo DOI 10.5281/zenodo.24563286](https://doi.org/10.5281/zenodo.24563286).
+It provides instructions, split manifests, prompt metadata, reviewed FLAIR spatial
+masks and reconstruction scripts. Source imagery must be obtained from its providers.
+
+| FLAIR independent test, 3 seeds | gIoU (%) | cIoU (%) | mIoU (%) |
+|---|---:|---:|---:|
+| Direct 4-ch | 58.78 ± 0.15 | 64.81 ± 0.12 | 67.57 ± 0.14 |
+| SAM-Adapter | 58.11 ± 0.10 | 64.27 ± 0.10 | 66.98 ± 0.13 |
+| SAM-LoRA r64 | 61.75 ± 0.13 | 65.95 ± 0.28 | 69.12 ± 0.21 |
+| Spectral-LISA | **61.86 ± 0.15** | **67.84 ± 0.20** | **70.89 ± 0.17** |
+
+Values are the manuscript-reported mean ± sample standard deviation over seeds
+42, 123 and 3407 on 42,398 test queries. These reporting values are separate from
+runtime evaluation outputs; the evaluator computes metrics from predictions.
+Model weights and a published paper DOI are not included in this code update.
 
 ## Method
 
@@ -60,7 +84,7 @@ LISA-RS/
 └── legacy/                 # archived prototypes; not part of the public API
 ```
 
-The supported interfaces are the three files in `scripts/`. Files under `legacy/` are retained only for research provenance and may contain obsolete assumptions.
+The earlier general interfaces are the three files in `scripts/`; the revised FLAIR experiments use `reproducibility/flair_2026/run.py`. Files under `legacy/` are retained only for research provenance and may contain obsolete assumptions.
 
 ## Installation
 

@@ -1,0 +1,1320 @@
+{
+  "mainline": {
+    "model/LISA.py": {
+      "file": "snapshot/model/LISA.py",
+      "sha256": "cfb43ff02c92b6bad408cd8dd3f385fe5feaed324b2e7d59dea7cd3c6062ee7c"
+    },
+    "model/LISA_4C.py": {
+      "file": "snapshot/model/LISA_4C.py",
+      "sha256": "39627cf8fd6c7e3d4080a5b2a22d74afd054c0424bc52ec4875d558df97b2803"
+    },
+    "model/LISA_4C_abl_mssb.py": {
+      "file": "snapshot/model/LISA_4C_abl_mssb.py",
+      "sha256": "ba1d220cb4127c34036fe937e03deb598f0ecfa939bc87ca12b093d33d0cb1b2"
+    },
+    "model/LISA_4C_abl_spca.py": {
+      "file": "snapshot/model/LISA_4C_abl_spca.py",
+      "sha256": "c125b872fa4daaa14e07a967da9888674191e01cef28b0d109e9f6b093b407f7"
+    },
+    "model/LISA_4C_abl_ssn.py": {
+      "file": "snapshot/model/LISA_4C_abl_ssn.py",
+      "sha256": "aa85e9309e3cbaa0286c15185233b5f84c2da265dde45eab6e75e9b53d35ba5b"
+    },
+    "model/LISA_4C_abl_zgfm.py": {
+      "file": "snapshot/model/LISA_4C_abl_zgfm.py",
+      "sha256": "97102faa7b05389ec5ef7175654fcb4a475efcb65ee7e0d404252fdcde9d3562"
+    },
+    "model/LISA_4C_fusion_early.py": {
+      "file": "snapshot/model/LISA_4C_fusion_early.py",
+      "sha256": "351f72fa2ab9a51d984564f216faada767627acc5f21e371bd5819b0db13731f"
+    },
+    "model/LISA_4C_fusion_k2.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k2.py",
+      "sha256": "80b2cb3b18359fac181427471a5a216c69f4d30ff9339de4b2c3709746f446e9"
+    },
+    "model/LISA_4C_fusion_k8.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k8.py",
+      "sha256": "14606eae4f9f93889666ec43c8ba5d1018c4a6e6510e09b7c0b02279bb08c354"
+    },
+    "model/LISA_4C_fusion_late.py": {
+      "file": "snapshot/model/LISA_4C_fusion_late.py",
+      "sha256": "c3884fe1523c446fb77a0ed037323e9ebfd789cfd27442400b2c38614968dcae"
+    },
+    "model/LISA_4C_no_aspp.py": {
+      "file": "snapshot/model/LISA_4C_no_aspp.py",
+      "sha256": "856efeb1cd6f86f7363e3264d0e7536b2e4acef24d9d27a06c7c3eb95ad6e031"
+    },
+    "model/LISA_4C_no_sca.py": {
+      "file": "snapshot/model/LISA_4C_no_sca.py",
+      "sha256": "af72e8a26179c4efbda4ff8c383b03f10d9219fb49d0d379d26f560240dc434c"
+    },
+    "model/LISA_LCSER.py": {
+      "file": "snapshot/model/LISA_LCSER.py",
+      "sha256": "0733f977c57070d1e7fdd146649d09cad57a532d6a396ca79f87a6520c85ba63"
+    },
+    "model/LISA_LCSER_IMAGE_ONLY.py": {
+      "file": "snapshot/model/LISA_LCSER_IMAGE_ONLY.py",
+      "sha256": "3e065769463624ba9249196bd08d4c8bfa9ae30ca78c43b77bb6da51395b268a"
+    },
+    "model/LISAbaseline4ch.py": {
+      "file": "snapshot/model/LISAbaseline4ch.py",
+      "sha256": "d213e4412cd0bbe0a460490f258479cdbb730f60a3847c20de5ba5430c28f425"
+    },
+    "model/SpectralChannelAttention.py": {
+      "file": "snapshot/model/SpectralChannelAttention.py",
+      "sha256": "8fff56e7dcced5bc0fce6c15a0f3ddfde2764f01bc435b6c7a0dccac76052363"
+    },
+    "model/llava/__init__.py": {
+      "file": "snapshot/model/llava/__init__.py",
+      "sha256": "52508db720555fae39081e92e8b7f26244df4153b5f3f6bc7bd4a647b7071310"
+    },
+    "model/llava/constants.py": {
+      "file": "snapshot/model/llava/constants.py",
+      "sha256": "2c5a8a659b3c5c1c70360808ae901511db67da8fbe331e1329cd754f6f3a0879"
+    },
+    "model/llava/conversation.py": {
+      "file": "snapshot/model/llava/conversation.py",
+      "sha256": "82d38a918abb26d4ef43d83bddf19be7ccc5de50f8234488acd8404ef82d24fe"
+    },
+    "model/llava/mm_utils.py": {
+      "file": "snapshot/model/llava/mm_utils.py",
+      "sha256": "16b60e77f513b87145b82b9c07dc1b4e2c61b4f57ebfa34443d6f03251244b93"
+    },
+    "model/llava/model/__init__.py": {
+      "file": "snapshot/model/llava/model/__init__.py",
+      "sha256": "2efaf816f12025ff64a40cfe75b5d6634f6910baf2241fc1661c58c09c314b07"
+    },
+    "model/llava/model/apply_delta.py": {
+      "file": "snapshot/model/llava/model/apply_delta.py",
+      "sha256": "d201cda01bd8d873c65b87091709f024bb2c04b083383e83ad79b99d4bb15b15"
+    },
+    "model/llava/model/builder.py": {
+      "file": "snapshot/model/llava/model/builder.py",
+      "sha256": "3febb4f3f25b783a663120eec6261d309d3d87c3f72fcf1b24bb2dc1fe4f5dc1"
+    },
+    "model/llava/model/consolidate.py": {
+      "file": "snapshot/model/llava/model/consolidate.py",
+      "sha256": "cc3fcd5ec4d183611231976fa16426291ec651973fa6743f99eac2c9a52dd4a3"
+    },
+    "model/llava/model/language_model/llava_llama.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_llama.py",
+      "sha256": "200c1e2e2d54de62f4cf555adb065af0f88892403eaaaef3006d1a135bf12943"
+    },
+    "model/llava/model/language_model/llava_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_mpt.py",
+      "sha256": "b43a44bad3876f6513b14be637d287dcf4023f9ae53f9bb6b2c92c01d8e78efb"
+    },
+    "model/llava/model/language_model/mpt/adapt_tokenizer.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/adapt_tokenizer.py",
+      "sha256": "54dde02b76dee66eca6461768eaaf1a665794528cce8c215567a36bfabb6296f"
+    },
+    "model/llava/model/language_model/mpt/attention.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/attention.py",
+      "sha256": "3726f5c8689e711b7b0775d47f283acbfb4bbd63273ed85189b2faf9cc07ace0"
+    },
+    "model/llava/model/language_model/mpt/blocks.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/blocks.py",
+      "sha256": "069c4fb8755333ccc0f4fa5005bd3406d25d10f9440e543fa8e21d3e87f0941d"
+    },
+    "model/llava/model/language_model/mpt/configuration_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/configuration_mpt.py",
+      "sha256": "079b130bc2fdb78fec0615076366da5408c00f81aab60167245afe2b2f102456"
+    },
+    "model/llava/model/language_model/mpt/custom_embedding.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/custom_embedding.py",
+      "sha256": "6bf41b019618a80354d3f2126a7d9eae45a326219c8ca25a487808c6d8c68fa2"
+    },
+    "model/llava/model/language_model/mpt/flash_attn_triton.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/flash_attn_triton.py",
+      "sha256": "ccf6df1769c9ca5cd23bfbb4b255f11589aff579c09c35a1ebe43ad7340c609c"
+    },
+    "model/llava/model/language_model/mpt/hf_prefixlm_converter.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/hf_prefixlm_converter.py",
+      "sha256": "26aca4d2b638f47a20326855ebc6eee15a85d9945e48c24bc43a3647eaa91890"
+    },
+    "model/llava/model/language_model/mpt/meta_init_context.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/meta_init_context.py",
+      "sha256": "6a3a95b61114b9336ab47774794b58b4c6f786f08678e58f81b20100f488f1ca"
+    },
+    "model/llava/model/language_model/mpt/modeling_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/modeling_mpt.py",
+      "sha256": "9a9ec7a2a302f27172305a764c5dec6256671f493aed7c68336b47706bcc6130"
+    },
+    "model/llava/model/language_model/mpt/norm.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/norm.py",
+      "sha256": "fafd512850ab45e78879e99fa81ba621bf188d5a35735fc3e2ab47b629f38f2b"
+    },
+    "model/llava/model/language_model/mpt/param_init_fns.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/param_init_fns.py",
+      "sha256": "e6d9620a3240cbe5ecabcd2f127ed458a2a244e405cc9c6490d6e71757468aa9"
+    },
+    "model/llava/model/llava_arch.py": {
+      "file": "snapshot/model/llava/model/llava_arch.py",
+      "sha256": "3cb5251f022c9adc4b9f98fba70e900f87e52268cfa87b4d7c55c5e903efdd86"
+    },
+    "model/llava/model/make_delta.py": {
+      "file": "snapshot/model/llava/model/make_delta.py",
+      "sha256": "cfbbb768d80529bce56d1e90bb1478badf2cff8da6011e525b350c0297f39c7f"
+    },
+    "model/llava/model/multimodal_encoder/builder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/builder.py",
+      "sha256": "bbe462c71d11762ec0345b34c3366eb8a0f7cd2767c54e1807b925674335c3e9"
+    },
+    "model/llava/model/multimodal_encoder/clip_encoder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/clip_encoder.py",
+      "sha256": "88c25d9a4fff65885e664e71f5e1a25b0441b044221379ea704d28e8889e2cd0"
+    },
+    "model/llava/model/utils.py": {
+      "file": "snapshot/model/llava/model/utils.py",
+      "sha256": "15382d31ca8a03437f9f8de573e9b733fdccfa08184d1c0d9ad5a89286a88e3a"
+    },
+    "model/llava/train/llama_flash_attn_monkey_patch.py": {
+      "file": "snapshot/model/llava/train/llama_flash_attn_monkey_patch.py",
+      "sha256": "68093056bd06546a89b1881eb2c4c512c6db8005589d12c200a646f82afc4e02"
+    },
+    "model/llava/train/llava_trainer.py": {
+      "file": "snapshot/model/llava/train/llava_trainer.py",
+      "sha256": "a0a19582c3210d621357842a4534fc974d7724484cc7cafa1aaae724f59da014"
+    },
+    "model/llava/train/train.py": {
+      "file": "snapshot/model/llava/train/train.py",
+      "sha256": "6fa98b6cb404e633e9fbc1436ba9f897a5ccd7af415076941243d16048231898"
+    },
+    "model/llava/train/train_mem.py": {
+      "file": "snapshot/model/llava/train/train_mem.py",
+      "sha256": "5868b3b6f6207bbf1a342b270fea5bd9249fe9662c6fb336e8cb3d33f8f3b770"
+    },
+    "model/llava/utils.py": {
+      "file": "snapshot/model/llava/utils.py",
+      "sha256": "97e0455f4f2c78f3ad54714f9d0340d4ed63227b8fa90c9a001bb52f61019bab"
+    },
+    "model/native4_init.py": {
+      "file": "snapshot/model/native4_init.py",
+      "sha256": "e1b66a236ed6c5aff29431a639b9b0828f5863bbab51c3c30395fabaa6218fc1"
+    },
+    "model/segment_anything/__init__.py": {
+      "file": "snapshot/model/segment_anything/__init__.py",
+      "sha256": "ebcae56a18711b7571ed0c99c6ac0ee744688f4b210c866f3eb8528a4030215c"
+    },
+    "model/segment_anything/automatic_mask_generator.py": {
+      "file": "snapshot/model/segment_anything/automatic_mask_generator.py",
+      "sha256": "6b320bdd37792986990a305adc78baf71a7e8e16e6feef8d2aa1bba5734df05c"
+    },
+    "model/segment_anything/build_sam.py": {
+      "file": "snapshot/model/segment_anything/build_sam.py",
+      "sha256": "756da55a7c219c7d7c9ea7c67c283a36a54b266c1c8750047ea7efc73d0caee5"
+    },
+    "model/segment_anything/modeling/__init__.py": {
+      "file": "snapshot/model/segment_anything/modeling/__init__.py",
+      "sha256": "a87111db3eb9c90c942d218c7146e4e23dc6e75a4781f9658f5f2f047f59ce19"
+    },
+    "model/segment_anything/modeling/common.py": {
+      "file": "snapshot/model/segment_anything/modeling/common.py",
+      "sha256": "09398b9fb6da00a767c1d3214b7cc8d34085ce0322a61fb9486a6d5cea946716"
+    },
+    "model/segment_anything/modeling/image_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/image_encoder.py",
+      "sha256": "049a8ee5c993e87214b14ffefb1d52f7fef43347b21dc2827f3f6ddbc31b4211"
+    },
+    "model/segment_anything/modeling/mask_decoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/mask_decoder.py",
+      "sha256": "7dae9c90da300d0df0c415f5f5a814f72ac41c12c53db33eb6cdfcb5e3092f67"
+    },
+    "model/segment_anything/modeling/prompt_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/prompt_encoder.py",
+      "sha256": "860343d95a1f0e419ec3b172b9ca673a4c92162e7357e9697adf43625c18e60a"
+    },
+    "model/segment_anything/modeling/sam.py": {
+      "file": "snapshot/model/segment_anything/modeling/sam.py",
+      "sha256": "eaff5d3d0c9bf5e31071ccc830d68f136a94a3b67fb3421654f08d86648d0803"
+    },
+    "model/segment_anything/modeling/transformer.py": {
+      "file": "snapshot/model/segment_anything/modeling/transformer.py",
+      "sha256": "f7a65a95664b3d7c1d1658dcad12d3703110180f922d9ea1307051eee949fd1f"
+    },
+    "model/segment_anything/predictor.py": {
+      "file": "snapshot/model/segment_anything/predictor.py",
+      "sha256": "baac59008e5abe9b412cf0e4d4dcbcdd6ed7bf0a1c12c9e368cfc413c2a49aa6"
+    },
+    "model/segment_anything/utils/__init__.py": {
+      "file": "snapshot/model/segment_anything/utils/__init__.py",
+      "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+    },
+    "model/segment_anything/utils/amg.py": {
+      "file": "snapshot/model/segment_anything/utils/amg.py",
+      "sha256": "1b3e98a7246ac4ecf9263690492f9c085af5f7e391833be5b22863ea3a8fbbc8"
+    },
+    "model/segment_anything/utils/onnx.py": {
+      "file": "snapshot/model/segment_anything/utils/onnx.py",
+      "sha256": "7f6cd4ab4b25ceb0f914b1866bdde3938d4897a695146f4d58f43e74bbfcfd23"
+    },
+    "model/segment_anything/utils/transforms.py": {
+      "file": "snapshot/model/segment_anything/utils/transforms.py",
+      "sha256": "e22f2298806bc3dc5551558fbdfe14c5da2f70ab1325933507004ced187d7275"
+    },
+    "model/segmentation_losses.py": {
+      "file": "snapshot/model/segmentation_losses.py",
+      "sha256": "19c37bb0f8ab008ada4a544a29829234b58a652f19f6de8f8aa34265fb171f74"
+    },
+    "utils/LISA_4C/Npy4CJsonDataset.py": {
+      "file": "snapshot/utils/LISA_4C/Npy4CJsonDataset.py",
+      "sha256": "50c97fddd79782e15891b424827fa2a53fe05140f58677beb63a33961bdc3af0"
+    },
+    "utils/LISA_4C/__init__.py": {
+      "file": "snapshot/utils/LISA_4C/__init__.py",
+      "sha256": "29aafbbe1a3db3e4ac41e53efc8fe49607457efeae44b3babf0ce543012ee3be"
+    },
+    "utils/LISA_4C/_spca_eval.py": {
+      "file": "snapshot/utils/LISA_4C/_spca_eval.py",
+      "sha256": "ffcbccb43ac2bc5cc26e3aa3f7339d6abb383439905ee9dfb7e69a32bca88f57"
+    },
+    "utils/LISA_4C/checkpointing.py": {
+      "file": "snapshot/utils/LISA_4C/checkpointing.py",
+      "sha256": "f1aa215e7e7b2f827077aba74ba1f684950da9cc04cab3b278a48163ebf2c8fe"
+    },
+    "utils/LISA_4C/defaults.py": {
+      "file": "snapshot/utils/LISA_4C/defaults.py",
+      "sha256": "98f94f7592d49f7ce82afb2aab265b92899d896e1faf06cb0323448182e1bfd0"
+    },
+    "utils/LISA_4C/distributed.py": {
+      "file": "snapshot/utils/LISA_4C/distributed.py",
+      "sha256": "9cb77af5fd3d87c522c30c3cd4dcb489b76beb044df4e001c41e212dd6925e4e"
+    },
+    "utils/LISA_4C/infer_align_csv.py": {
+      "file": "snapshot/utils/LISA_4C/infer_align_csv.py",
+      "sha256": "f2fc3427e65ca7baceec50782081e1a050d91a0cd7a937a6a6dfc6b88b1bd05a"
+    },
+    "utils/LISA_4C/lcser_image_only_registry.py": {
+      "file": "snapshot/utils/LISA_4C/lcser_image_only_registry.py",
+      "sha256": "4eacb549d97da28930b40fb41ce074b39f33499f23442634890b9c9b2808fded"
+    },
+    "utils/LISA_4C/metrics.py": {
+      "file": "snapshot/utils/LISA_4C/metrics.py",
+      "sha256": "841d9d4daa40aa367640552880030b2a78677a87578682cc8ed1812037bc2dff"
+    },
+    "utils/LISA_4C/model_registry.py": {
+      "file": "snapshot/utils/LISA_4C/model_registry.py",
+      "sha256": "91365a64f0c43ba4d0b86d4142714a75269d32528cd242bc6531e82397c69960"
+    },
+    "utils/LISA_4C/reproducibility.py": {
+      "file": "snapshot/utils/LISA_4C/reproducibility.py",
+      "sha256": "cf6f8d7fc16e81a225c29ee77a7611925f110e7ff93f0a06330985a8a8927f9d"
+    },
+    "utils/LISA_4C/spectral_diagnostics.py": {
+      "file": "snapshot/utils/LISA_4C/spectral_diagnostics.py",
+      "sha256": "06d069faed3bb04fee7d58862253b85c47c58e556c00897e08b2906f6e113bed"
+    },
+    "utils/LISA_4C/test_set_inference.py": {
+      "file": "snapshot/utils/LISA_4C/test_set_inference.py",
+      "sha256": "86ec9da6f4e8877adb764085d9bcbbad9df82f5b58e376ff153c75e0858137cb"
+    },
+    "utils/LISA_4C/train_abl_mssb.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_mssb.py",
+      "sha256": "188210abf4ccb05af6d1188eb6d67cf4521bee9863ac91c41aa8f2fb1cc7040d"
+    },
+    "utils/LISA_4C/train_abl_spca.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_spca.py",
+      "sha256": "bb4d4095a963aee7aa0321e4e677d8d725d9cee5ff07fd525ef044f3cbbd70a2"
+    },
+    "utils/LISA_4C/train_abl_ssn.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_ssn.py",
+      "sha256": "668de37ccfe26f68dc2604569797c820d11e52cabdd4cf89e0a6d40baf1e14ee"
+    },
+    "utils/LISA_4C/train_abl_zgfm.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_zgfm.py",
+      "sha256": "3b001f1a4c29cae1223df96a7f74f1a98cd311a3d022273fed6b88b0bf061e11"
+    },
+    "utils/LISA_4C/train_base_4ch.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_4ch.py",
+      "sha256": "4b3382c2be32eb48c164e3fed8389a32f58ca34af7183d3a4413cbc53c84e8e6"
+    },
+    "utils/LISA_4C/train_base_lisa.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_lisa.py",
+      "sha256": "7e86b949f4752a3132dbf60ed76f4b25ea55fd3230318dd25c6d964af8ea7a34"
+    },
+    "utils/LISA_4C/train_lcser_image_only.py": {
+      "file": "snapshot/utils/LISA_4C/train_lcser_image_only.py",
+      "sha256": "5b82481e3eaed5841c18a8b6f487789d3301c3fd5fce02d275da3eb559371385"
+    },
+    "utils/LISA_4C/train_optimized.py": {
+      "file": "snapshot/utils/LISA_4C/train_optimized.py",
+      "sha256": "daea512962d548c8ec4a31d108b646659c12466af67cd9eae2df11b4e7d64f72"
+    },
+    "utils/LISA_4C/train_spca.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca.py",
+      "sha256": "aaaebdf67b52e6f683455ba7ab369f23c165bd2900aab29ef3566668a0c12440"
+    },
+    "utils/LISA_4C/train_spca_fusion_early.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_early.py",
+      "sha256": "33617d4b500ce505f433f2d46734f867a991392569ac05d51782a22b6a683dc1"
+    },
+    "utils/LISA_4C/train_spca_fusion_k2.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k2.py",
+      "sha256": "510b8f198f2fa6c6da2c3ea7926fdbdbe3fa0ef0121eeedd20847a2e5ea19057"
+    },
+    "utils/LISA_4C/train_spca_fusion_k8.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k8.py",
+      "sha256": "3eb90b6ea377f74b37073aea310dcf5e84177bed7fc9bed3c4a67d0c94362cf0"
+    },
+    "utils/LISA_4C/train_spca_fusion_late.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_late.py",
+      "sha256": "e43b743ad422f85b5db161229bbe1285b6f7fb8f22377ca46f37b78ad95cfceb"
+    },
+    "utils/LISA_4C/train_spectral_pair.py": {
+      "file": "snapshot/utils/LISA_4C/train_spectral_pair.py",
+      "sha256": "7f19d935acfede2f53737692267760f398979541e8ab8abb8fe41bc7d2bb00ea"
+    },
+    "utils/conversation.py": {
+      "file": "snapshot/utils/conversation.py",
+      "sha256": "d06243aa4a1765400ec6d13c4e975b897f164ceeec7a9daded555dca158ef693"
+    },
+    "utils/data_processing.py": {
+      "file": "snapshot/utils/data_processing.py",
+      "sha256": "31f13818a2a937b46b0d14cf78a0a3d8437873151167e8f255242eb212ba14f2"
+    },
+    "utils/dataset.py": {
+      "file": "snapshot/utils/dataset.py",
+      "sha256": "f454643f729273b9a67920e5e2247e7474efc3ede40fd7d55e94506ab4232e5c"
+    },
+    "utils/grefcoco.py": {
+      "file": "snapshot/utils/grefcoco.py",
+      "sha256": "5a14262db99ae63b27cb81b6099b925b4d689a1d92f0f8b12c6da0e6636c1592"
+    },
+    "utils/grefer.py": {
+      "file": "snapshot/utils/grefer.py",
+      "sha256": "8620877ed08dcfd9d7b4a9e03a2bd3d84c839351c7d3289fbdb5d7888705a9b7"
+    },
+    "utils/reason_seg_dataset.py": {
+      "file": "snapshot/utils/reason_seg_dataset.py",
+      "sha256": "3367b63d55291901277f7a8354eb5e28c84a29b08fced13aa0285a9416e8580f"
+    },
+    "utils/refer.py": {
+      "file": "snapshot/utils/refer.py",
+      "sha256": "2a6dbad9c7127ec9ebd4546edd8a8d8392dfb991e6665c2e48a1f242bac33044"
+    },
+    "utils/refer_seg_dataset.py": {
+      "file": "snapshot/utils/refer_seg_dataset.py",
+      "sha256": "3b3c2b01e1a3c6a66c032a8e2be8f30150e4d7eee1aca7fff78b20df842152d0"
+    },
+    "utils/sem_seg_dataset.py": {
+      "file": "snapshot/utils/sem_seg_dataset.py",
+      "sha256": "41a86f8dae27e65cbe316b3a864b2551bfdfd712be0c9ad2f115c25b4d0b549d"
+    },
+    "utils/utils.py": {
+      "file": "snapshot/utils/utils.py",
+      "sha256": "8008ac5b7a01e1a9bf2fa642f60ebb756741bedaba47f85c3059fef54aaa1ecb"
+    },
+    "utils/vqa_dataset.py": {
+      "file": "snapshot/utils/vqa_dataset.py",
+      "sha256": "9481293547ee63fccd9a9d14f5452dd7a6bea9065c5d10e850e3e7e2bee72ec3"
+    }
+  },
+  "baselines": {
+    "model/LISA.py": {
+      "file": "snapshot/model/LISA.py",
+      "sha256": "cfb43ff02c92b6bad408cd8dd3f385fe5feaed324b2e7d59dea7cd3c6062ee7c"
+    },
+    "model/LISA_4C.py": {
+      "file": "snapshot/model/LISA_4C.py",
+      "sha256": "39627cf8fd6c7e3d4080a5b2a22d74afd054c0424bc52ec4875d558df97b2803"
+    },
+    "model/LISA_4C_abl_mssb.py": {
+      "file": "snapshot/model/LISA_4C_abl_mssb.py",
+      "sha256": "ba1d220cb4127c34036fe937e03deb598f0ecfa939bc87ca12b093d33d0cb1b2"
+    },
+    "model/LISA_4C_abl_spca.py": {
+      "file": "snapshot/model/LISA_4C_abl_spca.py",
+      "sha256": "c125b872fa4daaa14e07a967da9888674191e01cef28b0d109e9f6b093b407f7"
+    },
+    "model/LISA_4C_abl_ssn.py": {
+      "file": "snapshot/model/LISA_4C_abl_ssn.py",
+      "sha256": "aa85e9309e3cbaa0286c15185233b5f84c2da265dde45eab6e75e9b53d35ba5b"
+    },
+    "model/LISA_4C_abl_zgfm.py": {
+      "file": "snapshot/model/LISA_4C_abl_zgfm.py",
+      "sha256": "97102faa7b05389ec5ef7175654fcb4a475efcb65ee7e0d404252fdcde9d3562"
+    },
+    "model/LISA_4C_fusion_early.py": {
+      "file": "snapshot/model/LISA_4C_fusion_early.py",
+      "sha256": "351f72fa2ab9a51d984564f216faada767627acc5f21e371bd5819b0db13731f"
+    },
+    "model/LISA_4C_fusion_k2.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k2.py",
+      "sha256": "80b2cb3b18359fac181427471a5a216c69f4d30ff9339de4b2c3709746f446e9"
+    },
+    "model/LISA_4C_fusion_k8.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k8.py",
+      "sha256": "14606eae4f9f93889666ec43c8ba5d1018c4a6e6510e09b7c0b02279bb08c354"
+    },
+    "model/LISA_4C_fusion_late.py": {
+      "file": "snapshot/model/LISA_4C_fusion_late.py",
+      "sha256": "c3884fe1523c446fb77a0ed037323e9ebfd789cfd27442400b2c38614968dcae"
+    },
+    "model/LISA_4C_no_aspp.py": {
+      "file": "snapshot/model/LISA_4C_no_aspp.py",
+      "sha256": "856efeb1cd6f86f7363e3264d0e7536b2e4acef24d9d27a06c7c3eb95ad6e031"
+    },
+    "model/LISA_4C_no_sca.py": {
+      "file": "snapshot/model/LISA_4C_no_sca.py",
+      "sha256": "af72e8a26179c4efbda4ff8c383b03f10d9219fb49d0d379d26f560240dc434c"
+    },
+    "model/LISA_LCSER.py": {
+      "file": "snapshot/model/LISA_LCSER.py",
+      "sha256": "0733f977c57070d1e7fdd146649d09cad57a532d6a396ca79f87a6520c85ba63"
+    },
+    "model/LISA_LCSER_IMAGE_ONLY.py": {
+      "file": "snapshot/model/LISA_LCSER_IMAGE_ONLY.py",
+      "sha256": "3e065769463624ba9249196bd08d4c8bfa9ae30ca78c43b77bb6da51395b268a"
+    },
+    "model/LISA_PLAIN_SIDE.py": {
+      "file": "overlays/baselines/model/LISA_PLAIN_SIDE.py",
+      "sha256": "976889416b51a51182d94c4389b1c79d72098a168a9984205a43f74253161eb1"
+    },
+    "model/LISAbaseline4ch.py": {
+      "file": "snapshot/model/LISAbaseline4ch.py",
+      "sha256": "d213e4412cd0bbe0a460490f258479cdbb730f60a3847c20de5ba5430c28f425"
+    },
+    "model/SpectralChannelAttention.py": {
+      "file": "snapshot/model/SpectralChannelAttention.py",
+      "sha256": "8fff56e7dcced5bc0fce6c15a0f3ddfde2764f01bc435b6c7a0dccac76052363"
+    },
+    "model/flair_adaptation.py": {
+      "file": "overlays/baselines/model/flair_adaptation.py",
+      "sha256": "e72bec1be891cc37b3bfbe733a70edc546b0edbb81a520a0ccfad78605cc39f0"
+    },
+    "model/llava/__init__.py": {
+      "file": "snapshot/model/llava/__init__.py",
+      "sha256": "52508db720555fae39081e92e8b7f26244df4153b5f3f6bc7bd4a647b7071310"
+    },
+    "model/llava/constants.py": {
+      "file": "snapshot/model/llava/constants.py",
+      "sha256": "2c5a8a659b3c5c1c70360808ae901511db67da8fbe331e1329cd754f6f3a0879"
+    },
+    "model/llava/conversation.py": {
+      "file": "snapshot/model/llava/conversation.py",
+      "sha256": "82d38a918abb26d4ef43d83bddf19be7ccc5de50f8234488acd8404ef82d24fe"
+    },
+    "model/llava/mm_utils.py": {
+      "file": "snapshot/model/llava/mm_utils.py",
+      "sha256": "16b60e77f513b87145b82b9c07dc1b4e2c61b4f57ebfa34443d6f03251244b93"
+    },
+    "model/llava/model/__init__.py": {
+      "file": "snapshot/model/llava/model/__init__.py",
+      "sha256": "2efaf816f12025ff64a40cfe75b5d6634f6910baf2241fc1661c58c09c314b07"
+    },
+    "model/llava/model/apply_delta.py": {
+      "file": "snapshot/model/llava/model/apply_delta.py",
+      "sha256": "d201cda01bd8d873c65b87091709f024bb2c04b083383e83ad79b99d4bb15b15"
+    },
+    "model/llava/model/builder.py": {
+      "file": "snapshot/model/llava/model/builder.py",
+      "sha256": "3febb4f3f25b783a663120eec6261d309d3d87c3f72fcf1b24bb2dc1fe4f5dc1"
+    },
+    "model/llava/model/consolidate.py": {
+      "file": "snapshot/model/llava/model/consolidate.py",
+      "sha256": "cc3fcd5ec4d183611231976fa16426291ec651973fa6743f99eac2c9a52dd4a3"
+    },
+    "model/llava/model/language_model/llava_llama.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_llama.py",
+      "sha256": "200c1e2e2d54de62f4cf555adb065af0f88892403eaaaef3006d1a135bf12943"
+    },
+    "model/llava/model/language_model/llava_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_mpt.py",
+      "sha256": "b43a44bad3876f6513b14be637d287dcf4023f9ae53f9bb6b2c92c01d8e78efb"
+    },
+    "model/llava/model/language_model/mpt/adapt_tokenizer.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/adapt_tokenizer.py",
+      "sha256": "54dde02b76dee66eca6461768eaaf1a665794528cce8c215567a36bfabb6296f"
+    },
+    "model/llava/model/language_model/mpt/attention.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/attention.py",
+      "sha256": "3726f5c8689e711b7b0775d47f283acbfb4bbd63273ed85189b2faf9cc07ace0"
+    },
+    "model/llava/model/language_model/mpt/blocks.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/blocks.py",
+      "sha256": "069c4fb8755333ccc0f4fa5005bd3406d25d10f9440e543fa8e21d3e87f0941d"
+    },
+    "model/llava/model/language_model/mpt/configuration_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/configuration_mpt.py",
+      "sha256": "079b130bc2fdb78fec0615076366da5408c00f81aab60167245afe2b2f102456"
+    },
+    "model/llava/model/language_model/mpt/custom_embedding.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/custom_embedding.py",
+      "sha256": "6bf41b019618a80354d3f2126a7d9eae45a326219c8ca25a487808c6d8c68fa2"
+    },
+    "model/llava/model/language_model/mpt/flash_attn_triton.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/flash_attn_triton.py",
+      "sha256": "ccf6df1769c9ca5cd23bfbb4b255f11589aff579c09c35a1ebe43ad7340c609c"
+    },
+    "model/llava/model/language_model/mpt/hf_prefixlm_converter.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/hf_prefixlm_converter.py",
+      "sha256": "26aca4d2b638f47a20326855ebc6eee15a85d9945e48c24bc43a3647eaa91890"
+    },
+    "model/llava/model/language_model/mpt/meta_init_context.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/meta_init_context.py",
+      "sha256": "6a3a95b61114b9336ab47774794b58b4c6f786f08678e58f81b20100f488f1ca"
+    },
+    "model/llava/model/language_model/mpt/modeling_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/modeling_mpt.py",
+      "sha256": "9a9ec7a2a302f27172305a764c5dec6256671f493aed7c68336b47706bcc6130"
+    },
+    "model/llava/model/language_model/mpt/norm.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/norm.py",
+      "sha256": "fafd512850ab45e78879e99fa81ba621bf188d5a35735fc3e2ab47b629f38f2b"
+    },
+    "model/llava/model/language_model/mpt/param_init_fns.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/param_init_fns.py",
+      "sha256": "e6d9620a3240cbe5ecabcd2f127ed458a2a244e405cc9c6490d6e71757468aa9"
+    },
+    "model/llava/model/llava_arch.py": {
+      "file": "snapshot/model/llava/model/llava_arch.py",
+      "sha256": "3cb5251f022c9adc4b9f98fba70e900f87e52268cfa87b4d7c55c5e903efdd86"
+    },
+    "model/llava/model/make_delta.py": {
+      "file": "snapshot/model/llava/model/make_delta.py",
+      "sha256": "cfbbb768d80529bce56d1e90bb1478badf2cff8da6011e525b350c0297f39c7f"
+    },
+    "model/llava/model/multimodal_encoder/builder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/builder.py",
+      "sha256": "bbe462c71d11762ec0345b34c3366eb8a0f7cd2767c54e1807b925674335c3e9"
+    },
+    "model/llava/model/multimodal_encoder/clip_encoder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/clip_encoder.py",
+      "sha256": "88c25d9a4fff65885e664e71f5e1a25b0441b044221379ea704d28e8889e2cd0"
+    },
+    "model/llava/model/utils.py": {
+      "file": "snapshot/model/llava/model/utils.py",
+      "sha256": "15382d31ca8a03437f9f8de573e9b733fdccfa08184d1c0d9ad5a89286a88e3a"
+    },
+    "model/llava/train/llama_flash_attn_monkey_patch.py": {
+      "file": "snapshot/model/llava/train/llama_flash_attn_monkey_patch.py",
+      "sha256": "68093056bd06546a89b1881eb2c4c512c6db8005589d12c200a646f82afc4e02"
+    },
+    "model/llava/train/llava_trainer.py": {
+      "file": "snapshot/model/llava/train/llava_trainer.py",
+      "sha256": "a0a19582c3210d621357842a4534fc974d7724484cc7cafa1aaae724f59da014"
+    },
+    "model/llava/train/train.py": {
+      "file": "snapshot/model/llava/train/train.py",
+      "sha256": "6fa98b6cb404e633e9fbc1436ba9f897a5ccd7af415076941243d16048231898"
+    },
+    "model/llava/train/train_mem.py": {
+      "file": "snapshot/model/llava/train/train_mem.py",
+      "sha256": "5868b3b6f6207bbf1a342b270fea5bd9249fe9662c6fb336e8cb3d33f8f3b770"
+    },
+    "model/llava/utils.py": {
+      "file": "snapshot/model/llava/utils.py",
+      "sha256": "97e0455f4f2c78f3ad54714f9d0340d4ed63227b8fa90c9a001bb52f61019bab"
+    },
+    "model/native4_init.py": {
+      "file": "snapshot/model/native4_init.py",
+      "sha256": "e1b66a236ed6c5aff29431a639b9b0828f5863bbab51c3c30395fabaa6218fc1"
+    },
+    "model/potsdam_capacity_controls.py": {
+      "file": "overlays/baselines/model/potsdam_capacity_controls.py",
+      "sha256": "6349f85c62f5adbb8a464c30fc8422fdd0018fd6d6a76f407a98bfca3a020182"
+    },
+    "model/potsdam_sam_adapter.py": {
+      "file": "overlays/baselines/model/potsdam_sam_adapter.py",
+      "sha256": "680af92d91ff3009a1e62d50e5411a066f325512a2e0e93031be1ff1e93dd03f"
+    },
+    "model/potsdam_sam_lora.py": {
+      "file": "overlays/baselines/model/potsdam_sam_lora.py",
+      "sha256": "3daa546a19470b0a2b2edce343c4077f70089900139bac8422e9e50792598b4f"
+    },
+    "model/sam_adapter_official/LICENSE": {
+      "file": "overlays/baselines/model/sam_adapter_official/LICENSE",
+      "sha256": "73a38db2a02dda4fdbc87a9887a8655ab64df31cf931a8ef4814b8a1fabf68a3"
+    },
+    "model/sam_adapter_official/UPSTREAM.json": {
+      "file": "overlays/baselines/model/sam_adapter_official/UPSTREAM.json",
+      "sha256": "2e766d23141b6066b40d1a1b45e59507fdd9205370ca98130738acec706a1e63"
+    },
+    "model/sam_adapter_official/__init__.py": {
+      "file": "overlays/baselines/model/sam_adapter_official/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "model/sam_adapter_official/common.py": {
+      "file": "overlays/baselines/model/sam_adapter_official/common.py",
+      "sha256": "59a53bfa5d0a4d446df7f2bb57d2e95808b130601592b934600fb663d256ce17"
+    },
+    "model/sam_adapter_official/image_encoder.py": {
+      "file": "overlays/baselines/model/sam_adapter_official/image_encoder.py",
+      "sha256": "0f8b236f1dbaaa6f1888dc85ad42590c30d305c4770aafeed92b2055d6bacd6a"
+    },
+    "model/segment_anything/__init__.py": {
+      "file": "snapshot/model/segment_anything/__init__.py",
+      "sha256": "ebcae56a18711b7571ed0c99c6ac0ee744688f4b210c866f3eb8528a4030215c"
+    },
+    "model/segment_anything/automatic_mask_generator.py": {
+      "file": "snapshot/model/segment_anything/automatic_mask_generator.py",
+      "sha256": "6b320bdd37792986990a305adc78baf71a7e8e16e6feef8d2aa1bba5734df05c"
+    },
+    "model/segment_anything/build_sam.py": {
+      "file": "snapshot/model/segment_anything/build_sam.py",
+      "sha256": "756da55a7c219c7d7c9ea7c67c283a36a54b266c1c8750047ea7efc73d0caee5"
+    },
+    "model/segment_anything/modeling/__init__.py": {
+      "file": "snapshot/model/segment_anything/modeling/__init__.py",
+      "sha256": "a87111db3eb9c90c942d218c7146e4e23dc6e75a4781f9658f5f2f047f59ce19"
+    },
+    "model/segment_anything/modeling/common.py": {
+      "file": "snapshot/model/segment_anything/modeling/common.py",
+      "sha256": "09398b9fb6da00a767c1d3214b7cc8d34085ce0322a61fb9486a6d5cea946716"
+    },
+    "model/segment_anything/modeling/image_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/image_encoder.py",
+      "sha256": "049a8ee5c993e87214b14ffefb1d52f7fef43347b21dc2827f3f6ddbc31b4211"
+    },
+    "model/segment_anything/modeling/mask_decoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/mask_decoder.py",
+      "sha256": "7dae9c90da300d0df0c415f5f5a814f72ac41c12c53db33eb6cdfcb5e3092f67"
+    },
+    "model/segment_anything/modeling/prompt_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/prompt_encoder.py",
+      "sha256": "860343d95a1f0e419ec3b172b9ca673a4c92162e7357e9697adf43625c18e60a"
+    },
+    "model/segment_anything/modeling/sam.py": {
+      "file": "snapshot/model/segment_anything/modeling/sam.py",
+      "sha256": "eaff5d3d0c9bf5e31071ccc830d68f136a94a3b67fb3421654f08d86648d0803"
+    },
+    "model/segment_anything/modeling/transformer.py": {
+      "file": "snapshot/model/segment_anything/modeling/transformer.py",
+      "sha256": "f7a65a95664b3d7c1d1658dcad12d3703110180f922d9ea1307051eee949fd1f"
+    },
+    "model/segment_anything/predictor.py": {
+      "file": "snapshot/model/segment_anything/predictor.py",
+      "sha256": "baac59008e5abe9b412cf0e4d4dcbcdd6ed7bf0a1c12c9e368cfc413c2a49aa6"
+    },
+    "model/segment_anything/utils/__init__.py": {
+      "file": "snapshot/model/segment_anything/utils/__init__.py",
+      "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+    },
+    "model/segment_anything/utils/amg.py": {
+      "file": "snapshot/model/segment_anything/utils/amg.py",
+      "sha256": "1b3e98a7246ac4ecf9263690492f9c085af5f7e391833be5b22863ea3a8fbbc8"
+    },
+    "model/segment_anything/utils/onnx.py": {
+      "file": "snapshot/model/segment_anything/utils/onnx.py",
+      "sha256": "7f6cd4ab4b25ceb0f914b1866bdde3938d4897a695146f4d58f43e74bbfcfd23"
+    },
+    "model/segment_anything/utils/transforms.py": {
+      "file": "snapshot/model/segment_anything/utils/transforms.py",
+      "sha256": "e22f2298806bc3dc5551558fbdfe14c5da2f70ab1325933507004ced187d7275"
+    },
+    "model/segmentation_losses.py": {
+      "file": "snapshot/model/segmentation_losses.py",
+      "sha256": "19c37bb0f8ab008ada4a544a29829234b58a652f19f6de8f8aa34265fb171f74"
+    },
+    "utils/LISA_4C/Npy4CJsonDataset.py": {
+      "file": "snapshot/utils/LISA_4C/Npy4CJsonDataset.py",
+      "sha256": "50c97fddd79782e15891b424827fa2a53fe05140f58677beb63a33961bdc3af0"
+    },
+    "utils/LISA_4C/__init__.py": {
+      "file": "snapshot/utils/LISA_4C/__init__.py",
+      "sha256": "29aafbbe1a3db3e4ac41e53efc8fe49607457efeae44b3babf0ce543012ee3be"
+    },
+    "utils/LISA_4C/_spca_eval.py": {
+      "file": "snapshot/utils/LISA_4C/_spca_eval.py",
+      "sha256": "ffcbccb43ac2bc5cc26e3aa3f7339d6abb383439905ee9dfb7e69a32bca88f57"
+    },
+    "utils/LISA_4C/atomic_trainable_checkpoint.py": {
+      "file": "overlays/baselines/utils/LISA_4C/atomic_trainable_checkpoint.py",
+      "sha256": "d064827524f34034980523a5a877ab6a9ada06be0901c1e3630c3227c529e2f7"
+    },
+    "utils/LISA_4C/checkpointing.py": {
+      "file": "snapshot/utils/LISA_4C/checkpointing.py",
+      "sha256": "f1aa215e7e7b2f827077aba74ba1f684950da9cc04cab3b278a48163ebf2c8fe"
+    },
+    "utils/LISA_4C/defaults.py": {
+      "file": "snapshot/utils/LISA_4C/defaults.py",
+      "sha256": "98f94f7592d49f7ce82afb2aab265b92899d896e1faf06cb0323448182e1bfd0"
+    },
+    "utils/LISA_4C/distributed.py": {
+      "file": "snapshot/utils/LISA_4C/distributed.py",
+      "sha256": "9cb77af5fd3d87c522c30c3cd4dcb489b76beb044df4e001c41e212dd6925e4e"
+    },
+    "utils/LISA_4C/infer_align_csv.py": {
+      "file": "snapshot/utils/LISA_4C/infer_align_csv.py",
+      "sha256": "f2fc3427e65ca7baceec50782081e1a050d91a0cd7a937a6a6dfc6b88b1bd05a"
+    },
+    "utils/LISA_4C/lcser_image_only_registry.py": {
+      "file": "snapshot/utils/LISA_4C/lcser_image_only_registry.py",
+      "sha256": "4eacb549d97da28930b40fb41ce074b39f33499f23442634890b9c9b2808fded"
+    },
+    "utils/LISA_4C/metrics.py": {
+      "file": "snapshot/utils/LISA_4C/metrics.py",
+      "sha256": "841d9d4daa40aa367640552880030b2a78677a87578682cc8ed1812037bc2dff"
+    },
+    "utils/LISA_4C/model_registry.py": {
+      "file": "snapshot/utils/LISA_4C/model_registry.py",
+      "sha256": "91365a64f0c43ba4d0b86d4142714a75269d32528cd242bc6531e82397c69960"
+    },
+    "utils/LISA_4C/reproducibility.py": {
+      "file": "snapshot/utils/LISA_4C/reproducibility.py",
+      "sha256": "cf6f8d7fc16e81a225c29ee77a7611925f110e7ff93f0a06330985a8a8927f9d"
+    },
+    "utils/LISA_4C/spectral_diagnostics.py": {
+      "file": "snapshot/utils/LISA_4C/spectral_diagnostics.py",
+      "sha256": "06d069faed3bb04fee7d58862253b85c47c58e556c00897e08b2906f6e113bed"
+    },
+    "utils/LISA_4C/test_set_inference.py": {
+      "file": "snapshot/utils/LISA_4C/test_set_inference.py",
+      "sha256": "86ec9da6f4e8877adb764085d9bcbbad9df82f5b58e376ff153c75e0858137cb"
+    },
+    "utils/LISA_4C/train_abl_mssb.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_mssb.py",
+      "sha256": "188210abf4ccb05af6d1188eb6d67cf4521bee9863ac91c41aa8f2fb1cc7040d"
+    },
+    "utils/LISA_4C/train_abl_spca.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_spca.py",
+      "sha256": "bb4d4095a963aee7aa0321e4e677d8d725d9cee5ff07fd525ef044f3cbbd70a2"
+    },
+    "utils/LISA_4C/train_abl_ssn.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_ssn.py",
+      "sha256": "668de37ccfe26f68dc2604569797c820d11e52cabdd4cf89e0a6d40baf1e14ee"
+    },
+    "utils/LISA_4C/train_abl_zgfm.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_zgfm.py",
+      "sha256": "3b001f1a4c29cae1223df96a7f74f1a98cd311a3d022273fed6b88b0bf061e11"
+    },
+    "utils/LISA_4C/train_base_4ch.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_4ch.py",
+      "sha256": "4b3382c2be32eb48c164e3fed8389a32f58ca34af7183d3a4413cbc53c84e8e6"
+    },
+    "utils/LISA_4C/train_base_lisa.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_lisa.py",
+      "sha256": "7e86b949f4752a3132dbf60ed76f4b25ea55fd3230318dd25c6d964af8ea7a34"
+    },
+    "utils/LISA_4C/train_lcser_image_only.py": {
+      "file": "snapshot/utils/LISA_4C/train_lcser_image_only.py",
+      "sha256": "5b82481e3eaed5841c18a8b6f487789d3301c3fd5fce02d275da3eb559371385"
+    },
+    "utils/LISA_4C/train_optimized.py": {
+      "file": "snapshot/utils/LISA_4C/train_optimized.py",
+      "sha256": "daea512962d548c8ec4a31d108b646659c12466af67cd9eae2df11b4e7d64f72"
+    },
+    "utils/LISA_4C/train_spca.py": {
+      "file": "overlays/baselines/utils/LISA_4C/train_spca.py",
+      "sha256": "dc241249a1ec92330d913f95b23bcb8533fd89e6b4f965427c486fc0d83f445d"
+    },
+    "utils/LISA_4C/train_spca_fusion_early.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_early.py",
+      "sha256": "33617d4b500ce505f433f2d46734f867a991392569ac05d51782a22b6a683dc1"
+    },
+    "utils/LISA_4C/train_spca_fusion_k2.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k2.py",
+      "sha256": "510b8f198f2fa6c6da2c3ea7926fdbdbe3fa0ef0121eeedd20847a2e5ea19057"
+    },
+    "utils/LISA_4C/train_spca_fusion_k8.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k8.py",
+      "sha256": "3eb90b6ea377f74b37073aea310dcf5e84177bed7fc9bed3c4a67d0c94362cf0"
+    },
+    "utils/LISA_4C/train_spca_fusion_late.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_late.py",
+      "sha256": "e43b743ad422f85b5db161229bbe1285b6f7fb8f22377ca46f37b78ad95cfceb"
+    },
+    "utils/LISA_4C/train_spectral_pair.py": {
+      "file": "snapshot/utils/LISA_4C/train_spectral_pair.py",
+      "sha256": "7f19d935acfede2f53737692267760f398979541e8ab8abb8fe41bc7d2bb00ea"
+    },
+    "utils/conversation.py": {
+      "file": "snapshot/utils/conversation.py",
+      "sha256": "d06243aa4a1765400ec6d13c4e975b897f164ceeec7a9daded555dca158ef693"
+    },
+    "utils/data_processing.py": {
+      "file": "snapshot/utils/data_processing.py",
+      "sha256": "31f13818a2a937b46b0d14cf78a0a3d8437873151167e8f255242eb212ba14f2"
+    },
+    "utils/dataset.py": {
+      "file": "snapshot/utils/dataset.py",
+      "sha256": "f454643f729273b9a67920e5e2247e7474efc3ede40fd7d55e94506ab4232e5c"
+    },
+    "utils/grefcoco.py": {
+      "file": "snapshot/utils/grefcoco.py",
+      "sha256": "5a14262db99ae63b27cb81b6099b925b4d689a1d92f0f8b12c6da0e6636c1592"
+    },
+    "utils/grefer.py": {
+      "file": "snapshot/utils/grefer.py",
+      "sha256": "8620877ed08dcfd9d7b4a9e03a2bd3d84c839351c7d3289fbdb5d7888705a9b7"
+    },
+    "utils/reason_seg_dataset.py": {
+      "file": "snapshot/utils/reason_seg_dataset.py",
+      "sha256": "3367b63d55291901277f7a8354eb5e28c84a29b08fced13aa0285a9416e8580f"
+    },
+    "utils/refer.py": {
+      "file": "snapshot/utils/refer.py",
+      "sha256": "2a6dbad9c7127ec9ebd4546edd8a8d8392dfb991e6665c2e48a1f242bac33044"
+    },
+    "utils/refer_seg_dataset.py": {
+      "file": "snapshot/utils/refer_seg_dataset.py",
+      "sha256": "3b3c2b01e1a3c6a66c032a8e2be8f30150e4d7eee1aca7fff78b20df842152d0"
+    },
+    "utils/sem_seg_dataset.py": {
+      "file": "snapshot/utils/sem_seg_dataset.py",
+      "sha256": "41a86f8dae27e65cbe316b3a864b2551bfdfd712be0c9ad2f115c25b4d0b549d"
+    },
+    "utils/utils.py": {
+      "file": "snapshot/utils/utils.py",
+      "sha256": "8008ac5b7a01e1a9bf2fa642f60ebb756741bedaba47f85c3059fef54aaa1ecb"
+    },
+    "utils/vqa_dataset.py": {
+      "file": "snapshot/utils/vqa_dataset.py",
+      "sha256": "9481293547ee63fccd9a9d14f5452dd7a6bea9065c5d10e850e3e7e2bee72ec3"
+    }
+  },
+  "evaluation": {
+    "model/LISA.py": {
+      "file": "snapshot/model/LISA.py",
+      "sha256": "cfb43ff02c92b6bad408cd8dd3f385fe5feaed324b2e7d59dea7cd3c6062ee7c"
+    },
+    "model/LISA_4C.py": {
+      "file": "snapshot/model/LISA_4C.py",
+      "sha256": "39627cf8fd6c7e3d4080a5b2a22d74afd054c0424bc52ec4875d558df97b2803"
+    },
+    "model/LISA_4C_abl_mssb.py": {
+      "file": "snapshot/model/LISA_4C_abl_mssb.py",
+      "sha256": "ba1d220cb4127c34036fe937e03deb598f0ecfa939bc87ca12b093d33d0cb1b2"
+    },
+    "model/LISA_4C_abl_spca.py": {
+      "file": "snapshot/model/LISA_4C_abl_spca.py",
+      "sha256": "c125b872fa4daaa14e07a967da9888674191e01cef28b0d109e9f6b093b407f7"
+    },
+    "model/LISA_4C_abl_ssn.py": {
+      "file": "snapshot/model/LISA_4C_abl_ssn.py",
+      "sha256": "aa85e9309e3cbaa0286c15185233b5f84c2da265dde45eab6e75e9b53d35ba5b"
+    },
+    "model/LISA_4C_abl_zgfm.py": {
+      "file": "snapshot/model/LISA_4C_abl_zgfm.py",
+      "sha256": "97102faa7b05389ec5ef7175654fcb4a475efcb65ee7e0d404252fdcde9d3562"
+    },
+    "model/LISA_4C_fusion_early.py": {
+      "file": "snapshot/model/LISA_4C_fusion_early.py",
+      "sha256": "351f72fa2ab9a51d984564f216faada767627acc5f21e371bd5819b0db13731f"
+    },
+    "model/LISA_4C_fusion_k2.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k2.py",
+      "sha256": "80b2cb3b18359fac181427471a5a216c69f4d30ff9339de4b2c3709746f446e9"
+    },
+    "model/LISA_4C_fusion_k8.py": {
+      "file": "snapshot/model/LISA_4C_fusion_k8.py",
+      "sha256": "14606eae4f9f93889666ec43c8ba5d1018c4a6e6510e09b7c0b02279bb08c354"
+    },
+    "model/LISA_4C_fusion_late.py": {
+      "file": "snapshot/model/LISA_4C_fusion_late.py",
+      "sha256": "c3884fe1523c446fb77a0ed037323e9ebfd789cfd27442400b2c38614968dcae"
+    },
+    "model/LISA_4C_no_aspp.py": {
+      "file": "snapshot/model/LISA_4C_no_aspp.py",
+      "sha256": "856efeb1cd6f86f7363e3264d0e7536b2e4acef24d9d27a06c7c3eb95ad6e031"
+    },
+    "model/LISA_4C_no_sca.py": {
+      "file": "snapshot/model/LISA_4C_no_sca.py",
+      "sha256": "af72e8a26179c4efbda4ff8c383b03f10d9219fb49d0d379d26f560240dc434c"
+    },
+    "model/LISA_LCSER.py": {
+      "file": "snapshot/model/LISA_LCSER.py",
+      "sha256": "0733f977c57070d1e7fdd146649d09cad57a532d6a396ca79f87a6520c85ba63"
+    },
+    "model/LISA_LCSER_IMAGE_ONLY.py": {
+      "file": "snapshot/model/LISA_LCSER_IMAGE_ONLY.py",
+      "sha256": "3e065769463624ba9249196bd08d4c8bfa9ae30ca78c43b77bb6da51395b268a"
+    },
+    "model/LISA_PLAIN_SIDE.py": {
+      "file": "overlays/evaluation/model/LISA_PLAIN_SIDE.py",
+      "sha256": "976889416b51a51182d94c4389b1c79d72098a168a9984205a43f74253161eb1"
+    },
+    "model/LISAbaseline4ch.py": {
+      "file": "snapshot/model/LISAbaseline4ch.py",
+      "sha256": "d213e4412cd0bbe0a460490f258479cdbb730f60a3847c20de5ba5430c28f425"
+    },
+    "model/SpectralChannelAttention.py": {
+      "file": "snapshot/model/SpectralChannelAttention.py",
+      "sha256": "8fff56e7dcced5bc0fce6c15a0f3ddfde2764f01bc435b6c7a0dccac76052363"
+    },
+    "model/llava/__init__.py": {
+      "file": "snapshot/model/llava/__init__.py",
+      "sha256": "52508db720555fae39081e92e8b7f26244df4153b5f3f6bc7bd4a647b7071310"
+    },
+    "model/llava/constants.py": {
+      "file": "snapshot/model/llava/constants.py",
+      "sha256": "2c5a8a659b3c5c1c70360808ae901511db67da8fbe331e1329cd754f6f3a0879"
+    },
+    "model/llava/conversation.py": {
+      "file": "snapshot/model/llava/conversation.py",
+      "sha256": "82d38a918abb26d4ef43d83bddf19be7ccc5de50f8234488acd8404ef82d24fe"
+    },
+    "model/llava/mm_utils.py": {
+      "file": "snapshot/model/llava/mm_utils.py",
+      "sha256": "16b60e77f513b87145b82b9c07dc1b4e2c61b4f57ebfa34443d6f03251244b93"
+    },
+    "model/llava/model/__init__.py": {
+      "file": "snapshot/model/llava/model/__init__.py",
+      "sha256": "2efaf816f12025ff64a40cfe75b5d6634f6910baf2241fc1661c58c09c314b07"
+    },
+    "model/llava/model/apply_delta.py": {
+      "file": "snapshot/model/llava/model/apply_delta.py",
+      "sha256": "d201cda01bd8d873c65b87091709f024bb2c04b083383e83ad79b99d4bb15b15"
+    },
+    "model/llava/model/builder.py": {
+      "file": "snapshot/model/llava/model/builder.py",
+      "sha256": "3febb4f3f25b783a663120eec6261d309d3d87c3f72fcf1b24bb2dc1fe4f5dc1"
+    },
+    "model/llava/model/consolidate.py": {
+      "file": "snapshot/model/llava/model/consolidate.py",
+      "sha256": "cc3fcd5ec4d183611231976fa16426291ec651973fa6743f99eac2c9a52dd4a3"
+    },
+    "model/llava/model/language_model/llava_llama.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_llama.py",
+      "sha256": "200c1e2e2d54de62f4cf555adb065af0f88892403eaaaef3006d1a135bf12943"
+    },
+    "model/llava/model/language_model/llava_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/llava_mpt.py",
+      "sha256": "b43a44bad3876f6513b14be637d287dcf4023f9ae53f9bb6b2c92c01d8e78efb"
+    },
+    "model/llava/model/language_model/mpt/adapt_tokenizer.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/adapt_tokenizer.py",
+      "sha256": "54dde02b76dee66eca6461768eaaf1a665794528cce8c215567a36bfabb6296f"
+    },
+    "model/llava/model/language_model/mpt/attention.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/attention.py",
+      "sha256": "3726f5c8689e711b7b0775d47f283acbfb4bbd63273ed85189b2faf9cc07ace0"
+    },
+    "model/llava/model/language_model/mpt/blocks.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/blocks.py",
+      "sha256": "069c4fb8755333ccc0f4fa5005bd3406d25d10f9440e543fa8e21d3e87f0941d"
+    },
+    "model/llava/model/language_model/mpt/configuration_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/configuration_mpt.py",
+      "sha256": "079b130bc2fdb78fec0615076366da5408c00f81aab60167245afe2b2f102456"
+    },
+    "model/llava/model/language_model/mpt/custom_embedding.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/custom_embedding.py",
+      "sha256": "6bf41b019618a80354d3f2126a7d9eae45a326219c8ca25a487808c6d8c68fa2"
+    },
+    "model/llava/model/language_model/mpt/flash_attn_triton.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/flash_attn_triton.py",
+      "sha256": "ccf6df1769c9ca5cd23bfbb4b255f11589aff579c09c35a1ebe43ad7340c609c"
+    },
+    "model/llava/model/language_model/mpt/hf_prefixlm_converter.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/hf_prefixlm_converter.py",
+      "sha256": "26aca4d2b638f47a20326855ebc6eee15a85d9945e48c24bc43a3647eaa91890"
+    },
+    "model/llava/model/language_model/mpt/meta_init_context.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/meta_init_context.py",
+      "sha256": "6a3a95b61114b9336ab47774794b58b4c6f786f08678e58f81b20100f488f1ca"
+    },
+    "model/llava/model/language_model/mpt/modeling_mpt.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/modeling_mpt.py",
+      "sha256": "9a9ec7a2a302f27172305a764c5dec6256671f493aed7c68336b47706bcc6130"
+    },
+    "model/llava/model/language_model/mpt/norm.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/norm.py",
+      "sha256": "fafd512850ab45e78879e99fa81ba621bf188d5a35735fc3e2ab47b629f38f2b"
+    },
+    "model/llava/model/language_model/mpt/param_init_fns.py": {
+      "file": "snapshot/model/llava/model/language_model/mpt/param_init_fns.py",
+      "sha256": "e6d9620a3240cbe5ecabcd2f127ed458a2a244e405cc9c6490d6e71757468aa9"
+    },
+    "model/llava/model/llava_arch.py": {
+      "file": "snapshot/model/llava/model/llava_arch.py",
+      "sha256": "3cb5251f022c9adc4b9f98fba70e900f87e52268cfa87b4d7c55c5e903efdd86"
+    },
+    "model/llava/model/make_delta.py": {
+      "file": "snapshot/model/llava/model/make_delta.py",
+      "sha256": "cfbbb768d80529bce56d1e90bb1478badf2cff8da6011e525b350c0297f39c7f"
+    },
+    "model/llava/model/multimodal_encoder/builder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/builder.py",
+      "sha256": "bbe462c71d11762ec0345b34c3366eb8a0f7cd2767c54e1807b925674335c3e9"
+    },
+    "model/llava/model/multimodal_encoder/clip_encoder.py": {
+      "file": "snapshot/model/llava/model/multimodal_encoder/clip_encoder.py",
+      "sha256": "88c25d9a4fff65885e664e71f5e1a25b0441b044221379ea704d28e8889e2cd0"
+    },
+    "model/llava/model/utils.py": {
+      "file": "snapshot/model/llava/model/utils.py",
+      "sha256": "15382d31ca8a03437f9f8de573e9b733fdccfa08184d1c0d9ad5a89286a88e3a"
+    },
+    "model/llava/train/llama_flash_attn_monkey_patch.py": {
+      "file": "snapshot/model/llava/train/llama_flash_attn_monkey_patch.py",
+      "sha256": "68093056bd06546a89b1881eb2c4c512c6db8005589d12c200a646f82afc4e02"
+    },
+    "model/llava/train/llava_trainer.py": {
+      "file": "snapshot/model/llava/train/llava_trainer.py",
+      "sha256": "a0a19582c3210d621357842a4534fc974d7724484cc7cafa1aaae724f59da014"
+    },
+    "model/llava/train/train.py": {
+      "file": "snapshot/model/llava/train/train.py",
+      "sha256": "6fa98b6cb404e633e9fbc1436ba9f897a5ccd7af415076941243d16048231898"
+    },
+    "model/llava/train/train_mem.py": {
+      "file": "snapshot/model/llava/train/train_mem.py",
+      "sha256": "5868b3b6f6207bbf1a342b270fea5bd9249fe9662c6fb336e8cb3d33f8f3b770"
+    },
+    "model/llava/utils.py": {
+      "file": "snapshot/model/llava/utils.py",
+      "sha256": "97e0455f4f2c78f3ad54714f9d0340d4ed63227b8fa90c9a001bb52f61019bab"
+    },
+    "model/native4_init.py": {
+      "file": "snapshot/model/native4_init.py",
+      "sha256": "e1b66a236ed6c5aff29431a639b9b0828f5863bbab51c3c30395fabaa6218fc1"
+    },
+    "model/potsdam_capacity_controls.py": {
+      "file": "overlays/evaluation/model/potsdam_capacity_controls.py",
+      "sha256": "6349f85c62f5adbb8a464c30fc8422fdd0018fd6d6a76f407a98bfca3a020182"
+    },
+    "model/potsdam_sam_adapter.py": {
+      "file": "overlays/evaluation/model/potsdam_sam_adapter.py",
+      "sha256": "680af92d91ff3009a1e62d50e5411a066f325512a2e0e93031be1ff1e93dd03f"
+    },
+    "model/potsdam_sam_lora.py": {
+      "file": "overlays/evaluation/model/potsdam_sam_lora.py",
+      "sha256": "3daa546a19470b0a2b2edce343c4077f70089900139bac8422e9e50792598b4f"
+    },
+    "model/sam_adapter_official/LICENSE": {
+      "file": "overlays/evaluation/model/sam_adapter_official/LICENSE",
+      "sha256": "73a38db2a02dda4fdbc87a9887a8655ab64df31cf931a8ef4814b8a1fabf68a3"
+    },
+    "model/sam_adapter_official/UPSTREAM.json": {
+      "file": "overlays/evaluation/model/sam_adapter_official/UPSTREAM.json",
+      "sha256": "2e766d23141b6066b40d1a1b45e59507fdd9205370ca98130738acec706a1e63"
+    },
+    "model/sam_adapter_official/__init__.py": {
+      "file": "overlays/evaluation/model/sam_adapter_official/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "model/sam_adapter_official/common.py": {
+      "file": "overlays/evaluation/model/sam_adapter_official/common.py",
+      "sha256": "59a53bfa5d0a4d446df7f2bb57d2e95808b130601592b934600fb663d256ce17"
+    },
+    "model/sam_adapter_official/image_encoder.py": {
+      "file": "overlays/evaluation/model/sam_adapter_official/image_encoder.py",
+      "sha256": "0f8b236f1dbaaa6f1888dc85ad42590c30d305c4770aafeed92b2055d6bacd6a"
+    },
+    "model/segment_anything/__init__.py": {
+      "file": "snapshot/model/segment_anything/__init__.py",
+      "sha256": "ebcae56a18711b7571ed0c99c6ac0ee744688f4b210c866f3eb8528a4030215c"
+    },
+    "model/segment_anything/automatic_mask_generator.py": {
+      "file": "snapshot/model/segment_anything/automatic_mask_generator.py",
+      "sha256": "6b320bdd37792986990a305adc78baf71a7e8e16e6feef8d2aa1bba5734df05c"
+    },
+    "model/segment_anything/build_sam.py": {
+      "file": "snapshot/model/segment_anything/build_sam.py",
+      "sha256": "756da55a7c219c7d7c9ea7c67c283a36a54b266c1c8750047ea7efc73d0caee5"
+    },
+    "model/segment_anything/modeling/__init__.py": {
+      "file": "snapshot/model/segment_anything/modeling/__init__.py",
+      "sha256": "a87111db3eb9c90c942d218c7146e4e23dc6e75a4781f9658f5f2f047f59ce19"
+    },
+    "model/segment_anything/modeling/common.py": {
+      "file": "snapshot/model/segment_anything/modeling/common.py",
+      "sha256": "09398b9fb6da00a767c1d3214b7cc8d34085ce0322a61fb9486a6d5cea946716"
+    },
+    "model/segment_anything/modeling/image_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/image_encoder.py",
+      "sha256": "049a8ee5c993e87214b14ffefb1d52f7fef43347b21dc2827f3f6ddbc31b4211"
+    },
+    "model/segment_anything/modeling/mask_decoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/mask_decoder.py",
+      "sha256": "7dae9c90da300d0df0c415f5f5a814f72ac41c12c53db33eb6cdfcb5e3092f67"
+    },
+    "model/segment_anything/modeling/prompt_encoder.py": {
+      "file": "snapshot/model/segment_anything/modeling/prompt_encoder.py",
+      "sha256": "860343d95a1f0e419ec3b172b9ca673a4c92162e7357e9697adf43625c18e60a"
+    },
+    "model/segment_anything/modeling/sam.py": {
+      "file": "snapshot/model/segment_anything/modeling/sam.py",
+      "sha256": "eaff5d3d0c9bf5e31071ccc830d68f136a94a3b67fb3421654f08d86648d0803"
+    },
+    "model/segment_anything/modeling/transformer.py": {
+      "file": "snapshot/model/segment_anything/modeling/transformer.py",
+      "sha256": "f7a65a95664b3d7c1d1658dcad12d3703110180f922d9ea1307051eee949fd1f"
+    },
+    "model/segment_anything/predictor.py": {
+      "file": "snapshot/model/segment_anything/predictor.py",
+      "sha256": "baac59008e5abe9b412cf0e4d4dcbcdd6ed7bf0a1c12c9e368cfc413c2a49aa6"
+    },
+    "model/segment_anything/utils/__init__.py": {
+      "file": "snapshot/model/segment_anything/utils/__init__.py",
+      "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+    },
+    "model/segment_anything/utils/amg.py": {
+      "file": "snapshot/model/segment_anything/utils/amg.py",
+      "sha256": "1b3e98a7246ac4ecf9263690492f9c085af5f7e391833be5b22863ea3a8fbbc8"
+    },
+    "model/segment_anything/utils/onnx.py": {
+      "file": "snapshot/model/segment_anything/utils/onnx.py",
+      "sha256": "7f6cd4ab4b25ceb0f914b1866bdde3938d4897a695146f4d58f43e74bbfcfd23"
+    },
+    "model/segment_anything/utils/transforms.py": {
+      "file": "snapshot/model/segment_anything/utils/transforms.py",
+      "sha256": "e22f2298806bc3dc5551558fbdfe14c5da2f70ab1325933507004ced187d7275"
+    },
+    "model/segmentation_losses.py": {
+      "file": "snapshot/model/segmentation_losses.py",
+      "sha256": "19c37bb0f8ab008ada4a544a29829234b58a652f19f6de8f8aa34265fb171f74"
+    },
+    "utils/LISA_4C/Npy4CJsonDataset.py": {
+      "file": "snapshot/utils/LISA_4C/Npy4CJsonDataset.py",
+      "sha256": "50c97fddd79782e15891b424827fa2a53fe05140f58677beb63a33961bdc3af0"
+    },
+    "utils/LISA_4C/__init__.py": {
+      "file": "snapshot/utils/LISA_4C/__init__.py",
+      "sha256": "29aafbbe1a3db3e4ac41e53efc8fe49607457efeae44b3babf0ce543012ee3be"
+    },
+    "utils/LISA_4C/_spca_eval.py": {
+      "file": "overlays/evaluation/utils/LISA_4C/_spca_eval.py",
+      "sha256": "aba7126c8ba498d1c29922c5b2604cdeb7f0c3e117451813e59527905c7a26a4"
+    },
+    "utils/LISA_4C/atomic_trainable_checkpoint.py": {
+      "file": "overlays/evaluation/utils/LISA_4C/atomic_trainable_checkpoint.py",
+      "sha256": "d064827524f34034980523a5a877ab6a9ada06be0901c1e3630c3227c529e2f7"
+    },
+    "utils/LISA_4C/checkpointing.py": {
+      "file": "snapshot/utils/LISA_4C/checkpointing.py",
+      "sha256": "f1aa215e7e7b2f827077aba74ba1f684950da9cc04cab3b278a48163ebf2c8fe"
+    },
+    "utils/LISA_4C/defaults.py": {
+      "file": "snapshot/utils/LISA_4C/defaults.py",
+      "sha256": "98f94f7592d49f7ce82afb2aab265b92899d896e1faf06cb0323448182e1bfd0"
+    },
+    "utils/LISA_4C/distributed.py": {
+      "file": "snapshot/utils/LISA_4C/distributed.py",
+      "sha256": "9cb77af5fd3d87c522c30c3cd4dcb489b76beb044df4e001c41e212dd6925e4e"
+    },
+    "utils/LISA_4C/infer_align_csv.py": {
+      "file": "snapshot/utils/LISA_4C/infer_align_csv.py",
+      "sha256": "f2fc3427e65ca7baceec50782081e1a050d91a0cd7a937a6a6dfc6b88b1bd05a"
+    },
+    "utils/LISA_4C/lcser_image_only_registry.py": {
+      "file": "snapshot/utils/LISA_4C/lcser_image_only_registry.py",
+      "sha256": "4eacb549d97da28930b40fb41ce074b39f33499f23442634890b9c9b2808fded"
+    },
+    "utils/LISA_4C/metrics.py": {
+      "file": "snapshot/utils/LISA_4C/metrics.py",
+      "sha256": "841d9d4daa40aa367640552880030b2a78677a87578682cc8ed1812037bc2dff"
+    },
+    "utils/LISA_4C/model_registry.py": {
+      "file": "snapshot/utils/LISA_4C/model_registry.py",
+      "sha256": "91365a64f0c43ba4d0b86d4142714a75269d32528cd242bc6531e82397c69960"
+    },
+    "utils/LISA_4C/reproducibility.py": {
+      "file": "snapshot/utils/LISA_4C/reproducibility.py",
+      "sha256": "cf6f8d7fc16e81a225c29ee77a7611925f110e7ff93f0a06330985a8a8927f9d"
+    },
+    "utils/LISA_4C/spectral_diagnostics.py": {
+      "file": "snapshot/utils/LISA_4C/spectral_diagnostics.py",
+      "sha256": "06d069faed3bb04fee7d58862253b85c47c58e556c00897e08b2906f6e113bed"
+    },
+    "utils/LISA_4C/test_set_inference.py": {
+      "file": "snapshot/utils/LISA_4C/test_set_inference.py",
+      "sha256": "86ec9da6f4e8877adb764085d9bcbbad9df82f5b58e376ff153c75e0858137cb"
+    },
+    "utils/LISA_4C/train_abl_mssb.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_mssb.py",
+      "sha256": "188210abf4ccb05af6d1188eb6d67cf4521bee9863ac91c41aa8f2fb1cc7040d"
+    },
+    "utils/LISA_4C/train_abl_spca.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_spca.py",
+      "sha256": "bb4d4095a963aee7aa0321e4e677d8d725d9cee5ff07fd525ef044f3cbbd70a2"
+    },
+    "utils/LISA_4C/train_abl_ssn.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_ssn.py",
+      "sha256": "668de37ccfe26f68dc2604569797c820d11e52cabdd4cf89e0a6d40baf1e14ee"
+    },
+    "utils/LISA_4C/train_abl_zgfm.py": {
+      "file": "snapshot/utils/LISA_4C/train_abl_zgfm.py",
+      "sha256": "3b001f1a4c29cae1223df96a7f74f1a98cd311a3d022273fed6b88b0bf061e11"
+    },
+    "utils/LISA_4C/train_base_4ch.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_4ch.py",
+      "sha256": "4b3382c2be32eb48c164e3fed8389a32f58ca34af7183d3a4413cbc53c84e8e6"
+    },
+    "utils/LISA_4C/train_base_lisa.py": {
+      "file": "snapshot/utils/LISA_4C/train_base_lisa.py",
+      "sha256": "7e86b949f4752a3132dbf60ed76f4b25ea55fd3230318dd25c6d964af8ea7a34"
+    },
+    "utils/LISA_4C/train_lcser_image_only.py": {
+      "file": "snapshot/utils/LISA_4C/train_lcser_image_only.py",
+      "sha256": "5b82481e3eaed5841c18a8b6f487789d3301c3fd5fce02d275da3eb559371385"
+    },
+    "utils/LISA_4C/train_optimized.py": {
+      "file": "snapshot/utils/LISA_4C/train_optimized.py",
+      "sha256": "daea512962d548c8ec4a31d108b646659c12466af67cd9eae2df11b4e7d64f72"
+    },
+    "utils/LISA_4C/train_spca.py": {
+      "file": "overlays/evaluation/utils/LISA_4C/train_spca.py",
+      "sha256": "db8dca532ca1707306550f54b5cbe955b90fd689ecbe1b16ed4fb788e6d73567"
+    },
+    "utils/LISA_4C/train_spca_fusion_early.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_early.py",
+      "sha256": "33617d4b500ce505f433f2d46734f867a991392569ac05d51782a22b6a683dc1"
+    },
+    "utils/LISA_4C/train_spca_fusion_k2.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k2.py",
+      "sha256": "510b8f198f2fa6c6da2c3ea7926fdbdbe3fa0ef0121eeedd20847a2e5ea19057"
+    },
+    "utils/LISA_4C/train_spca_fusion_k8.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_k8.py",
+      "sha256": "3eb90b6ea377f74b37073aea310dcf5e84177bed7fc9bed3c4a67d0c94362cf0"
+    },
+    "utils/LISA_4C/train_spca_fusion_late.py": {
+      "file": "snapshot/utils/LISA_4C/train_spca_fusion_late.py",
+      "sha256": "e43b743ad422f85b5db161229bbe1285b6f7fb8f22377ca46f37b78ad95cfceb"
+    },
+    "utils/LISA_4C/train_spectral_pair.py": {
+      "file": "snapshot/utils/LISA_4C/train_spectral_pair.py",
+      "sha256": "7f19d935acfede2f53737692267760f398979541e8ab8abb8fe41bc7d2bb00ea"
+    },
+    "utils/conversation.py": {
+      "file": "snapshot/utils/conversation.py",
+      "sha256": "d06243aa4a1765400ec6d13c4e975b897f164ceeec7a9daded555dca158ef693"
+    },
+    "utils/data_processing.py": {
+      "file": "snapshot/utils/data_processing.py",
+      "sha256": "31f13818a2a937b46b0d14cf78a0a3d8437873151167e8f255242eb212ba14f2"
+    },
+    "utils/dataset.py": {
+      "file": "snapshot/utils/dataset.py",
+      "sha256": "f454643f729273b9a67920e5e2247e7474efc3ede40fd7d55e94506ab4232e5c"
+    },
+    "utils/grefcoco.py": {
+      "file": "snapshot/utils/grefcoco.py",
+      "sha256": "5a14262db99ae63b27cb81b6099b925b4d689a1d92f0f8b12c6da0e6636c1592"
+    },
+    "utils/grefer.py": {
+      "file": "snapshot/utils/grefer.py",
+      "sha256": "8620877ed08dcfd9d7b4a9e03a2bd3d84c839351c7d3289fbdb5d7888705a9b7"
+    },
+    "utils/reason_seg_dataset.py": {
+      "file": "snapshot/utils/reason_seg_dataset.py",
+      "sha256": "3367b63d55291901277f7a8354eb5e28c84a29b08fced13aa0285a9416e8580f"
+    },
+    "utils/refer.py": {
+      "file": "snapshot/utils/refer.py",
+      "sha256": "2a6dbad9c7127ec9ebd4546edd8a8d8392dfb991e6665c2e48a1f242bac33044"
+    },
+    "utils/refer_seg_dataset.py": {
+      "file": "snapshot/utils/refer_seg_dataset.py",
+      "sha256": "3b3c2b01e1a3c6a66c032a8e2be8f30150e4d7eee1aca7fff78b20df842152d0"
+    },
+    "utils/sem_seg_dataset.py": {
+      "file": "snapshot/utils/sem_seg_dataset.py",
+      "sha256": "41a86f8dae27e65cbe316b3a864b2551bfdfd712be0c9ad2f115c25b4d0b549d"
+    },
+    "utils/utils.py": {
+      "file": "snapshot/utils/utils.py",
+      "sha256": "8008ac5b7a01e1a9bf2fa642f60ebb756741bedaba47f85c3059fef54aaa1ecb"
+    },
+    "utils/vqa_dataset.py": {
+      "file": "snapshot/utils/vqa_dataset.py",
+      "sha256": "9481293547ee63fccd9a9d14f5452dd7a6bea9065c5d10e850e3e7e2bee72ec3"
+    },
+    "scripts/evaluate_locked.py": {
+      "file": "overlays/evaluation/scripts/evaluate_locked.py",
+      "sha256": "7e67288e067edb8b9b06a118620a526085671524d01e3013cadf32671727fec2"
+    }
+  }
+}

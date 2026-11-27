@@ -1,11 +1,14 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the Spectral-LISA paper and this repository."
-title: "Spectral-LISA: Spectral Side-Tuning for Reasoning-Oriented RGB–NIR Remote-Sensing Segmentation"
+title: "Spectral-LISA: Cross-Depth Multispectral Adaptation for Language-Guided Remote-Sensing Segmentation"
 type: software
 authors:
   - family-names: Cui
     given-names: Mingcan
     affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
+  - family-names: Tian
+    given-names: Yingze
+    affiliation: "Sichuan Forestry and Grassland Survey and Planning Institute"
   - family-names: He
     given-names: Yanxin
     affiliation: "Beijing Forestry University; Key Laboratory of Smart National Park in Hebei Province"
